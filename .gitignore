@@ -9,3 +9,6 @@ adless
 
 # large, regenerable training downloads (re-fetched by cmd/trainer)
 /ai/data/raw/
+
+adless.exe~
+*.exe~

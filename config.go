@@ -77,6 +77,112 @@ func catalog() []ListSource {
 	}
 }
 
+// ProtectionLevel is a friendly, brand-free preset over the raw blocklists, so
+// the dashboard shows "Pro" instead of a wall of HaGeZi list names. Each level
+// enables a fixed set of catalog lists (by Name); custom lists are left alone.
+type ProtectionLevel struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Desc  string   `json:"desc"`
+	lists []string // catalog list Names enabled at this level
+}
+
+func protectionLevels() []ProtectionLevel {
+	return []ProtectionLevel{
+		{
+			ID:   "basic",
+			Name: "Basic",
+			Desc: "Blocks ads, trackers and telemetry. Lightest option — least likely to break any site.",
+			lists: []string{
+				"HaGeZi Multi LIGHT",
+			},
+		},
+		{
+			ID:   "pro",
+			Name: "Pro",
+			Desc: "Recommended. Everything in Basic plus malware, phishing and scam protection, and stops intrusive pop-ups.",
+			lists: []string{
+				"HaGeZi Multi PRO",
+				"HaGeZi Threat Intel (Medium)",
+				"HaGeZi Pop-Up Ads",
+			},
+		},
+		{
+			ID:   "max",
+			Name: "Pro++",
+			Desc: "Maximum protection. More aggressive filtering plus fake-shop blocking and device/OS telemetry (Windows, Apple, phones, smart TVs). Catches the most; may occasionally break a site.",
+			lists: []string{
+				"HaGeZi Multi PRO++",
+				"HaGeZi Threat Intel (Medium)",
+				"HaGeZi Pop-Up Ads",
+				"HaGeZi Fake / Scam",
+				"HaGeZi Badware Hoster",
+				"HaGeZi Microsoft Trackers",
+				"HaGeZi Apple Trackers",
+				"HaGeZi Amazon Trackers",
+				"HaGeZi Samsung Trackers",
+				"HaGeZi Xiaomi Trackers",
+				"HaGeZi Huawei Trackers",
+				"HaGeZi OPPO/Realme Trackers",
+				"HaGeZi Vivo Trackers",
+				"HaGeZi TikTok Trackers",
+				"HaGeZi LG webOS Trackers",
+				"HaGeZi Roku Trackers",
+			},
+		},
+	}
+}
+
+// levelListSet returns the set of catalog list Names a level enables.
+func levelListSet(id string) map[string]bool {
+	set := map[string]bool{}
+	for _, lv := range protectionLevels() {
+		if lv.ID == id {
+			for _, n := range lv.lists {
+				set[n] = true
+			}
+		}
+	}
+	return set
+}
+
+func validLevel(id string) bool {
+	for _, lv := range protectionLevels() {
+		if lv.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// applyLevelTo flips enabled flags on known catalog lists to match a level,
+// leaving any custom (non-catalog) lists untouched.
+func applyLevelTo(lists []ListSource, id string) {
+	want := levelListSet(id)
+	cat := map[string]bool{}
+	for _, l := range catalog() {
+		cat[l.Name] = true
+	}
+	for i := range lists {
+		if cat[lists[i].Name] {
+			lists[i].Enabled = want[lists[i].Name]
+		}
+	}
+}
+
+// SetLevel switches the active protection preset and saves. Returns false for an
+// unknown level id.
+func (c *Config) SetLevel(id string) bool {
+	if !validLevel(id) {
+		return false
+	}
+	c.mu.Lock()
+	c.Level = id
+	applyLevelTo(c.Lists, id)
+	c.mu.Unlock()
+	return c.Save() == nil
+}
+
 // Config is the whole of Adless's settings. It is stored as JSON so the
 // binary needs no YAML dependency and stays tiny for a low-spec machine.
 type Config struct {
@@ -99,6 +205,7 @@ type Config struct {
 	AuthUser     string       `json:"auth_user,omitempty"` // dashboard admin username
 	AuthCred     string       `json:"auth_cred,omitempty"` // pbkdf2$iter$salt$hash (never exposed via API)
 	TLSEnabled   bool         `json:"tls_enabled"`    // serve the dashboard over HTTPS
+	Level        string       `json:"level"`          // protection preset: basic | pro | max
 	Lists        []ListSource `json:"lists"`          // blocklist sources
 	UserBlock    []string     `json:"user_block"`     // extra domains to block
 	UserAllow    []string     `json:"user_allow"`     // domains to never block
@@ -109,7 +216,7 @@ type Config struct {
 
 // DefaultConfig returns sensible settings for a headless home server.
 func DefaultConfig(dataDir string) *Config {
-	return &Config{
+	c := &Config{
 		DNSListen:    ":53",
 		HTTPListen:   ":3000",
 		Upstreams:    []string{"9.9.9.9:53", "1.1.1.1:53", "8.8.8.8:53"},
@@ -125,10 +232,13 @@ func DefaultConfig(dataDir string) *Config {
 		AITrainDays:  7,
 		AISettingsV:  aiSettingsVer,
 		DataDir:      dataDir,
+		Level:        "pro",
 		Lists:        catalog(),
 		UserBlock:    []string{},
 		UserAllow:    []string{},
 	}
+	applyLevelTo(c.Lists, c.Level)
+	return c
 }
 
 // mergeCatalog refreshes a loaded config against the built-in catalog: existing
@@ -187,6 +297,9 @@ func LoadConfig(dataDir string) (*Config, error) {
 		c.AISettingsV = aiSettingsVer
 	}
 	c.mergeCatalog() // pick up newly added lists and refreshed descriptions
+	if c.Level == "" {
+		c.Level = "pro" // config predates protection presets
+	}
 	_ = c.Save()
 	return c, nil
 }
@@ -216,6 +329,7 @@ func (c *Config) snapshotForAPI() map[string]any {
 		"block_mode":    c.BlockMode,
 		"enabled":       c.Enabled,
 		"refresh_hours": c.RefreshHours,
+		"level":         c.Level,
 		"user_block":    c.UserBlock,
 		"user_allow":    c.UserAllow,
 		"ai_enabled":    c.AIEnabled,

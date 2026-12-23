@@ -117,6 +117,18 @@
   .listrow .d{font-size:12px;color:var(--muted);margin-top:2px}
   .foot{text-align:center;color:var(--muted);font-size:12px;margin-top:26px}
 
+  /* protection levels */
+  .level{display:flex;gap:13px;align-items:flex-start;width:100%;text-align:left;cursor:pointer;
+    background:var(--panel2);border:1px solid var(--line);border-radius:13px;padding:14px 16px;margin-bottom:10px;color:var(--text)}
+  .level:hover{border-color:var(--line2)}
+  .level.on{border-color:var(--accent);background:linear-gradient(180deg,rgba(25,227,194,.10),rgba(43,179,255,.05))}
+  .level .dot{width:18px;height:18px;border-radius:50%;border:2px solid var(--line2);flex:none;margin-top:1px}
+  .level.on .dot{border-color:var(--accent);background:radial-gradient(circle at center,var(--accent) 0 4px,transparent 5px)}
+  .level .body{display:flex;flex-direction:column}
+  .level .lname{display:block;font-weight:700;font-size:14.5px}
+  .level .lname .rec{font-size:11px;color:var(--accent);font-weight:600;margin-left:8px;letter-spacing:.3px;text-transform:uppercase}
+  .level .ldesc{display:block;font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.45}
+
   /* auth */
   .auth{min-height:80vh;display:flex;align-items:center;justify-content:center;padding:24px}
   .authcard{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--line);border-radius:20px;
@@ -254,9 +266,10 @@
       <div class="k2">Allowed</div><div id="uallow"></div>
     </div>
     <div class="panel">
-      <h2>Blocklists</h2>
-      <div id="lists"></div>
-      <button class="primary" style="width:100%;margin-top:12px" data-action="lists-refresh">Update now</button>
+      <h2>Protection level</h2>
+      <div class="sub" style="margin:-6px 0 12px">Pick how strict the filtering is. You can change it any time.</div>
+      <div id="levels"></div>
+      <button class="primary" style="width:100%;margin-top:6px" data-action="lists-refresh">Update lists now</button>
     </div>
   </div>
 
