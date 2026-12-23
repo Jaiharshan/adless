@@ -2,409 +2,269 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Adless</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><defs><linearGradient id='fg' x1='8' y1='4' x2='40' y2='44'><stop stop-color='%2319e3c2'/><stop offset='1' stop-color='%232bb3ff'/></linearGradient></defs><path d='M24 4 L40 10 V24 C40 34 33 41 24 44 C15 41 8 34 8 24 V10 Z' fill='url(%23fg)'/><circle cx='24' cy='23.5' r='8.4' fill='none' stroke='%230b1016' stroke-width='3.1'/><line x1='18.1' y1='29.4' x2='29.9' y2='17.6' stroke='%230b1016' stroke-width='3.1' stroke-linecap='round'/></svg>">
 <style>
   :root{
-    --bg:#0b1016; --panel:#121a24; --panel2:#17212e; --line:#24323f;
+    --bg:#0b1016; --panel:#121a24; --panel2:#17212e; --line:#24323f; --line2:#2d3e4d;
     --text:#e9f1f5; --muted:#8aa0ad; --accent:#19e3c2; --accent2:#2bb3ff;
-    --block:#ff5d6c; --allow:#36d399; --cache:#7aa2ff; --shadow:rgba(0,0,0,.35);
+    --red:#ff6b6b; --amber:#ffce45; --good:#19e3c2; --cache:#7aa2ff;
+    --radius:16px; --shadow:0 10px 30px rgba(0,0,0,.25);
   }
   *{box-sizing:border-box}
-  html,body{margin:0;background:var(--bg);color:var(--text);
-    font:14px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:
+      radial-gradient(900px 500px at 85% -5%, rgba(43,179,255,.10), transparent 60%),
+      radial-gradient(700px 500px at -5% 0%, rgba(25,227,194,.10), transparent 55%),
+      var(--bg);
+    color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+    line-height:1.45;min-height:100vh}
   a{color:var(--accent2)}
-  .wrap{max-width:1180px;margin:0 auto;padding:22px}
-  header{display:flex;align-items:center;gap:16px;margin-bottom:22px;flex-wrap:wrap}
+  .wrap{max-width:1120px;margin:0 auto;padding:22px clamp(14px,3vw,28px) 60px}
+
+  /* header */
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:22px}
   .logo{display:flex;align-items:center;gap:12px}
-  .shield{width:40px;height:40px;flex:none}
-  .brand{font-size:24px;font-weight:800;letter-spacing:1px}
+  .shield{width:40px;height:40px;flex:none;filter:drop-shadow(0 6px 16px rgba(25,227,194,.25))}
+  .brand{font-size:26px;font-weight:800;letter-spacing:1px}
   .brand .ai{color:var(--accent)}
-  .ver{color:var(--muted);font-size:12px;align-self:flex-end;margin-bottom:3px}
-  .spacer{flex:1}
-  .power{display:flex;align-items:center;gap:12px;background:var(--panel);
-    border:1px solid var(--line);border-radius:12px;padding:10px 16px}
-  .power .label{font-weight:600}
-  .power .sub{color:var(--muted);font-size:12px}
-  .switch{position:relative;width:58px;height:30px;flex:none;cursor:pointer}
-  .switch input{opacity:0;width:0;height:0}
-  .track{position:absolute;inset:0;background:var(--line);border-radius:30px;transition:.2s}
-  .knob{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;
-    background:#fff;transition:.2s}
-  .switch input:checked+.track{background:linear-gradient(90deg,var(--accent),var(--accent2))}
-  .switch input:checked+.track+.knob{left:31px}
-  .grid{display:grid;gap:16px}
-  .cards{grid-template-columns:repeat(5,1fr)}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
-    padding:16px 18px;box-shadow:0 2px 12px var(--shadow)}
-  .card .n{font-size:30px;font-weight:800;line-height:1.1}
-  .card .k{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.5px;margin-top:4px}
-  .card.block .n{color:var(--block)} .card.ok .n{color:var(--allow)} .card.acc .n{color:var(--accent)}
-  .cols{grid-template-columns:1fr 1fr;margin-top:16px}
-  .cols3{grid-template-columns:2fr 1fr;margin-top:16px}
-  h2{font-size:14px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:0 0 12px}
-  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
-  .bar{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:13px}
-  .bar .name{flex:none;width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .bar .meter{flex:1;height:8px;background:var(--panel2);border-radius:6px;overflow:hidden}
-  .bar .fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
-  .bar.red .fill{background:linear-gradient(90deg,#ff7a6b,var(--block))}
-  .bar .c{flex:none;width:52px;text-align:right;color:var(--muted)}
-  table{width:100%;border-collapse:collapse;font-size:13px}
-  th{text-align:left;color:var(--muted);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);
-    position:sticky;top:0;background:var(--panel)}
-  td{padding:7px 10px;border-bottom:1px solid var(--panel2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  td.dom{max-width:360px}
-  .logwrap{max-height:420px;overflow:auto}
-  .tag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11px;font-weight:700}
-  .tag.b{background:rgba(255,93,108,.15);color:var(--block)}
-  .tag.a{background:rgba(54,211,153,.15);color:var(--allow)}
+  .ver{font-size:12px;color:var(--muted);align-self:flex-end;margin-bottom:4px}
+  .grow{flex:1 1 auto}
+  .status{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);
+    border-radius:40px;padding:7px 8px 7px 16px}
+  .status .txt{display:flex;flex-direction:column;line-height:1.1}
+  .status .txt b{font-size:13px}
+  .status .txt span{font-size:11px;color:var(--muted)}
+  .iconbtn{cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--muted);
+    border-radius:10px;padding:9px 13px;font-size:13px;font-weight:600}
+  .iconbtn:hover{background:var(--panel2);color:var(--text)}
+
+  /* cards */
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+  .card .n{font-size:30px;font-weight:800;letter-spacing:.3px;line-height:1.1}
+  .card .l{font-size:12px;color:var(--muted);margin-top:4px}
+  .card .s{font-size:12px;color:var(--muted);margin-top:2px}
+  .card.block .n{color:var(--red)} .card.ok .n{color:var(--good)} .card.cache .n{color:var(--cache)}
+  .card.ai .n{background:linear-gradient(95deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+
+  /* panels + layout */
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;margin-bottom:16px}
+  .panel h2{margin:0 0 14px;font-size:16px;letter-spacing:.3px}
+  h3{margin:0;font-size:15px}
+  .muted{color:var(--muted)} .sub{font-size:12px;color:var(--muted)}
+
+  /* bars */
+  .bar{display:grid;grid-template-columns:1fr 90px 54px;align-items:center;gap:10px;padding:6px 0;font-size:13px}
+  .bar .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar .meter{height:8px;background:var(--panel2);border-radius:6px;overflow:hidden}
+  .bar .fill{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+  .bar.red .fill{background:linear-gradient(90deg,#ff7a7a,#ff5c7a)}
+  .bar .c{text-align:right;color:var(--muted)}
+
+  /* query log */
+  .logwrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:460px}
+  th{text-align:left;color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:0 10px 8px}
+  td{padding:8px 10px;border-top:1px solid var(--panel2);vertical-align:middle}
+  td.dom{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:20px}
+  .tag.a{background:rgba(25,227,194,.14);color:var(--good)}
+  .tag.b{background:rgba(255,107,107,.15);color:var(--red)}
   .tag.c{background:rgba(122,162,255,.15);color:var(--cache)}
-  .tag.f{background:rgba(255,193,7,.16);color:#ffce45}
+  .tag.f{background:rgba(255,206,69,.16);color:var(--amber)}
   .tag.ai{background:rgba(25,227,194,.16);color:var(--accent)}
-  input[type=text]{background:var(--panel2);border:1px solid var(--line);color:var(--text);
-    border-radius:8px;padding:9px 11px;font-size:13px;width:100%}
-  button{cursor:pointer;border:none;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600;
-    background:var(--panel2);color:var(--text)}
+  .teach{background:none;border:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:600;
+    padding:2px 7px;margin-left:8px;border-radius:6px;cursor:pointer}
+  .teach:hover{background:var(--panel2);color:var(--text)}
+
+  /* inputs + toggles */
+  button{cursor:pointer;border:none;border-radius:10px;padding:10px 15px;font-size:13px;font-weight:600;background:var(--panel2);color:var(--text)}
   button:hover{background:var(--line)}
   button.primary{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#042027}
-  .row{display:flex;gap:8px;margin-bottom:10px}
-  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-  .chip{display:flex;align-items:center;gap:8px;background:var(--panel2);border:1px solid var(--line);
-    border-radius:20px;padding:4px 6px 4px 12px;font-size:12px}
-  .chip b{font-weight:600} .chip.allow{border-color:rgba(54,211,153,.4)}
-  .chip .x{cursor:pointer;color:var(--muted);background:none;border:none;font-size:14px;padding:0 4px}
-  .listrow{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--panel2)}
-  .listrow .meta{flex:1;min-width:0}
-  .listrow .meta .d{color:var(--muted);font-size:11px;line-height:1.35;margin-top:2px}
-  .grouphdr{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 2px;
-    font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--accent)}
-  .grouphdr .cnt{color:var(--muted);font-weight:600;letter-spacing:0}
-  #lists{max-height:420px;overflow:auto;padding-right:6px}
-  .lists-sum{color:var(--muted);font-size:12px;margin-bottom:2px}
-  .mini{position:relative;width:40px;height:22px;flex:none;cursor:pointer}
-  .mini input{opacity:0;width:0;height:0}
-  .mini .t{position:absolute;inset:0;background:var(--line);border-radius:22px;transition:.2s}
-  .mini .k{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
-  .mini input:checked+.t{background:var(--accent)} .mini input:checked+.t+.k{left:21px}
-  .foot{color:var(--muted);font-size:12px;text-align:center;margin:22px 0 6px}
-  .pill{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:20px;
-    padding:3px 10px;margin:2px;font-size:12px;color:var(--muted)}
-  .k2{color:var(--muted);font-size:12px;margin:14px 0 6px}
-  .aigrid{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:6px}
-  .aistat{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--panel2);font-size:13px}
-  .aistat .v{color:var(--text);font-weight:600}
-  .modebtn{cursor:pointer;border:none;border-radius:8px;padding:10px 16px;font-size:13px;font-weight:600;background:var(--panel2);color:var(--muted)}
+  button:disabled{opacity:.55;cursor:default}
+  input[type=text],input[type=password],input[type=number]{background:var(--panel2);border:1px solid var(--line);
+    border-radius:10px;color:var(--text);padding:10px 12px;font-size:13px;width:100%}
+  input:focus{outline:none;border-color:var(--accent)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .mini{position:relative;width:42px;height:23px;flex:none;cursor:pointer;display:inline-block}
+  .mini input{opacity:0;width:0;height:0;position:absolute}
+  .mini .t{position:absolute;inset:0;background:var(--line);border-radius:23px;transition:.2s}
+  .mini .k{position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:#fff;transition:.2s}
+  .mini input:checked+.t{background:var(--accent)} .mini input:checked+.t+.k{left:22px}
+  .pill{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:3px 11px;margin:2px 0;font-size:12px;color:var(--muted)}
+  .chip{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:4px 6px 4px 12px;margin:3px 4px 0 0;font-size:12px}
+  .chip.allow{border-color:rgba(25,227,194,.4)}
+  .chip .x{cursor:pointer;color:var(--muted);background:none;border:none;font-size:15px;padding:0 4px}
+  .modebtn{cursor:pointer;border:none;border-radius:9px;padding:10px 16px;font-size:13px;font-weight:600;background:var(--panel2);color:var(--muted)}
   .modebtn.on{background:linear-gradient(90deg,var(--accent),var(--accent2));color:#042027}
   input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer}
-  .numin{width:60px;padding:7px 9px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--text);font-size:13px}
-  .teach{background:none;border:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:600;padding:2px 7px;margin-left:8px;border-radius:6px}
-  .teach:hover{background:var(--panel2);color:var(--text)}
-  @media(max-width:900px){.aigrid{grid-template-columns:1fr}}
-  @media(max-width:900px){.cards{grid-template-columns:repeat(2,1fr)}.cols,.cols3{grid-template-columns:1fr}}
+  .numin{width:62px}
+
+  /* AI + lists */
+  .k2{color:var(--muted);font-size:12px;margin:14px 0 6px}
+  .aigrid{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+  .aistat{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--panel2);font-size:13px}
+  .aistat .v{color:var(--text);font-weight:600}
+  .lists-sum{color:var(--muted);font-size:12px;margin-bottom:8px}
+  .grouphdr{display:flex;justify-content:space-between;align-items:center;margin:16px 0 6px;font-size:12px;font-weight:700;letter-spacing:.4px;color:var(--text)}
+  .grouphdr .cnt{color:var(--muted);font-weight:600}
+  .listrow{display:flex;align-items:flex-start;gap:12px;padding:9px 0;border-top:1px solid var(--panel2)}
+  .listrow .meta{flex:1;min-width:0}
+  .listrow .meta b{font-size:13px}
+  .listrow .d{font-size:12px;color:var(--muted);margin-top:2px}
+  .foot{text-align:center;color:var(--muted);font-size:12px;margin-top:26px}
+
+  /* auth */
+  .auth{min-height:80vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .authcard{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--line);border-radius:20px;
+    padding:28px 26px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:14px}
+  .authlogo{display:flex;align-items:center;gap:10px;justify-content:center;margin-bottom:2px}
+  .authcard h2{margin:0;text-align:center;font-size:20px}
+  .authcard label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
+  .authcard .err{color:var(--red);font-size:13px;min-height:18px;text-align:center}
+  .authcard .tls{font-size:12px;text-align:center}
+  .ok{color:var(--good)}
+
+  @media(max-width:820px){ .grid2{grid-template-columns:1fr} }
+  @media(max-width:620px){ .aigrid{grid-template-columns:1fr} .brand{font-size:22px} .status{padding:6px 12px} }
 </style>
 </head>
 <body>
-<div class="wrap">
+
+<!-- ============ AUTH (setup / login) ============ -->
+<div id="auth" class="auth" style="display:none">
+  <form id="authform" class="authcard" autocomplete="on">
+    <div class="authlogo">
+      <svg class="shield" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M24 4 L40 10 V24 C40 34 33 41 24 44 C15 41 8 34 8 24 V10 Z" fill="url(#g)"/>
+        <circle cx="24" cy="23.5" r="8.4" fill="none" stroke="#0b1016" stroke-width="3.1"/>
+        <line x1="18.1" y1="29.4" x2="29.9" y2="17.6" stroke="#0b1016" stroke-width="3.1" stroke-linecap="round"/>
+        <defs><linearGradient id="g" x1="8" y1="4" x2="40" y2="44"><stop stop-color="#19e3c2"/><stop offset="1" stop-color="#2bb3ff"/></linearGradient></defs>
+      </svg>
+      <span class="brand"><span class="ai">Ad</span>less</span>
+    </div>
+    <h2 id="authtitle">Sign in</h2>
+    <p id="authhint" class="sub" style="text-align:center;margin:0"></p>
+    <label>Username<input id="au_user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+    <label>Password<input id="au_pass" type="password" autocomplete="current-password"></label>
+    <label id="au_confirm_l" style="display:none">Confirm password<input id="au_confirm" type="password" autocomplete="new-password"></label>
+    <div id="au_err" class="err"></div>
+    <button class="primary" id="au_submit" type="submit">Sign in</button>
+    <div id="au_tls" class="tls muted"></div>
+  </form>
+</div>
+
+<!-- ============ DASHBOARD ============ -->
+<div id="app" class="wrap" style="display:none">
   <header>
     <div class="logo">
       <svg class="shield" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M24 4 L40 10 V24 C40 34 33 41 24 44 C15 41 8 34 8 24 V10 Z"
-          fill="url(#g)" stroke="#0b1016" stroke-width="1.2"/>
+        <path d="M24 4 L40 10 V24 C40 34 33 41 24 44 C15 41 8 34 8 24 V10 Z" fill="url(#g)"/>
         <circle cx="24" cy="23.5" r="8.4" fill="none" stroke="#0b1016" stroke-width="3.1"/>
         <line x1="18.1" y1="29.4" x2="29.9" y2="17.6" stroke="#0b1016" stroke-width="3.1" stroke-linecap="round"/>
-        <defs><linearGradient id="g" x1="8" y1="4" x2="40" y2="44">
-          <stop stop-color="#19e3c2"/><stop offset="1" stop-color="#2bb3ff"/></linearGradient></defs>
       </svg>
       <div class="brand"><span class="ai">Ad</span>less</div>
       <div class="ver" id="ver"></div>
     </div>
-    <div class="spacer"></div>
-    <div class="power">
-      <div>
-        <div class="label" id="pstate">Protection</div>
-        <div class="sub" id="psub">—</div>
-      </div>
-      <label class="switch">
-        <input type="checkbox" id="power" onchange="toggle()">
-        <span class="track"></span><span class="knob"></span>
-      </label>
+    <div class="grow"></div>
+    <div class="status">
+      <div class="txt"><b id="pstate">Protection</b><span id="psub"></span></div>
+      <label class="mini" title="Pause / resume filtering"><input type="checkbox" id="protswitch" data-action="toggle-protection"><span class="t"></span><span class="k"></span></label>
     </div>
+    <button class="iconbtn" data-action="logout" title="Sign out">Sign out</button>
   </header>
 
-  <div class="grid cards">
-    <div class="card acc"><div class="n" id="s_total">0</div><div class="k">Queries</div></div>
-    <div class="card block"><div class="n" id="s_blocked">0</div><div class="k">Blocked</div></div>
-    <div class="card block"><div class="n" id="s_pct">0%</div><div class="k">Blocked share</div></div>
-    <div class="card ok"><div class="n" id="s_rules">0</div><div class="k">Filter rules</div></div>
-    <div class="card"><div class="n" id="s_cached">0</div><div class="k">From cache</div></div>
+  <div class="cards">
+    <div class="card"><div class="n" id="s_total">0</div><div class="l">Queries</div></div>
+    <div class="card block"><div class="n" id="s_blocked">0</div><div class="l">Blocked</div><div class="s" id="s_pct">0%</div></div>
+    <div class="card ok"><div class="n" id="s_allowed">0</div><div class="l">Allowed</div></div>
+    <div class="card cache"><div class="n" id="s_cached">0</div><div class="l">From cache</div></div>
+    <div class="card"><div class="n" id="s_rules">0</div><div class="l">Filter rules</div></div>
+    <div class="card ai"><div class="n" id="s_ai">0</div><div class="l">AI caught</div><div class="s" id="s_aisub">0 flagged</div></div>
   </div>
 
-  <div class="grid cols">
+  <div class="grid2">
     <div class="panel"><h2>Most blocked domains</h2><div id="topblocked"></div></div>
     <div class="panel"><h2>Top clients</h2><div id="topclients"></div></div>
   </div>
 
-  <div class="grid cols3">
-    <div class="panel">
-      <h2>Live query log</h2>
-      <div class="logwrap">
-        <table><thead><tr><th>Time</th><th>Domain</th><th>Type</th><th>Client</th><th>Result</th></tr></thead>
-        <tbody id="log"></tbody></table>
-      </div>
-    </div>
-    <div>
-      <div class="panel" style="margin-bottom:16px">
-        <h2>Custom rules</h2>
-        <div class="row">
-          <input type="text" id="rdom" placeholder="domain.com" onkeydown="if(event.key==='Enter')addRule('block')">
-        </div>
-        <div class="row">
-          <button class="primary" style="flex:1" onclick="addRule('block')">Block</button>
-          <button style="flex:1" onclick="addRule('allow')">Allow</button>
-        </div>
-        <div style="color:var(--muted);font-size:12px;margin-top:4px">Blocked</div>
-        <div class="chips" id="blockchips"></div>
-        <div style="color:var(--muted);font-size:12px;margin-top:10px">Allowed</div>
-        <div class="chips" id="allowchips"></div>
-      </div>
-      <div class="panel">
-        <h2>Blocklists</h2>
-        <div id="lists"></div>
-        <button class="primary" style="width:100%;margin-top:12px" onclick="refreshLists(this)">Update now</button>
-      </div>
+  <div class="panel">
+    <h2>Live query log</h2>
+    <div class="logwrap">
+      <table>
+        <thead><tr><th>Time</th><th>Domain</th><th>Type</th><th>Client</th><th>Result</th></tr></thead>
+        <tbody id="log"></tbody>
+      </table>
     </div>
   </div>
 
-  <div class="panel" style="margin-top:16px">
-    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <h2 style="margin:0">AI threat detection</h2>
-      <span class="pill" id="ai_ready">—</span>
-      <span class="pill" id="ai_counts">—</span>
-      <div style="flex:1"></div>
-      <span style="color:var(--muted);font-size:12px">Enable</span>
-      <label class="mini"><input type="checkbox" id="ai_enabled" onchange="setAI({enabled:this.checked})"><span class="t"></span><span class="k"></span></label>
+  <!-- AI -->
+  <div class="panel">
+    <div class="row" style="justify-content:space-between">
+      <div class="row" style="gap:10px"><h2 style="margin:0">AI threat detection</h2><span class="pill" id="ai_ready">—</span><span class="pill" id="ai_counts">—</span></div>
+      <label class="row" style="gap:8px"><span class="sub">Enable</span><span class="mini"><input type="checkbox" id="ai_enabled" data-action="ai-enable"><span class="t"></span><span class="k"></span></span></label>
     </div>
-    <div class="aigrid">
+    <div class="aigrid" style="margin-top:10px">
       <div>
         <div class="k2">When the AI is confident a domain is bad</div>
         <div class="row">
-          <button class="modebtn" id="mode_flag" onclick="setAI({mode:'flag'})">Flag only (safe)</button>
-          <button class="modebtn" id="mode_block" onclick="setAI({mode:'block'})">Block it</button>
+          <button class="modebtn" id="mode_flag" data-action="ai-mode" data-mode="flag">Flag only (safe)</button>
+          <button class="modebtn" id="mode_block" data-action="ai-mode" data-mode="block">Block it</button>
         </div>
         <div class="k2">Confidence needed to act: <span id="ai_thrval" style="color:var(--accent)"></span></div>
-        <input type="range" min="0.5" max="0.999" step="0.005" id="ai_thr"
-          oninput="document.getElementById('ai_thrval').textContent=Math.round(this.value*1000)/10+'%'"
-          onchange="setAI({threshold:parseFloat(this.value)})">
-        <div style="color:var(--muted);font-size:12px;margin-top:8px;line-height:1.4">
-          The AI catches brand-new ad/threat domains that no list has yet. Higher confidence = fewer mistakes but
-          catches less. Your allowlist and the top-sites whitelist are never AI-blocked.</div>
+        <input type="range" min="0.5" max="0.999" step="0.005" id="ai_thr" data-action="ai-thr">
+        <div class="sub" style="margin-top:8px;line-height:1.4">The AI catches brand-new ad/threat domains no list has yet. Higher confidence = fewer mistakes but catches less. Your allowlist and the top-sites whitelist are never AI-blocked.</div>
       </div>
       <div>
         <div class="k2">Model</div>
-        <div id="ai_metrics"><div style="color:var(--muted)">loading…</div></div>
+        <div id="ai_metrics"><div class="muted">loading…</div></div>
       </div>
     </div>
 
     <div style="border-top:1px solid var(--panel2);margin-top:18px;padding-top:14px">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <h3 style="margin:0;font-size:15px">Self-learning</h3>
-        <span class="pill" id="ai_fb">—</span>
-        <span class="pill" id="ai_last" style="display:none"></span>
-        <div style="flex:1"></div>
-        <span style="color:var(--muted);font-size:12px">Learn from my allow / block</span>
-        <label class="mini"><input type="checkbox" id="ai_learn" onchange="setAI({learn:this.checked})"><span class="t"></span><span class="k"></span></label>
+      <div class="row" style="justify-content:space-between">
+        <div class="row" style="gap:10px"><h3>Self-learning</h3><span class="pill" id="ai_fb">—</span><span class="pill" id="ai_last" style="display:none"></span></div>
+        <label class="row" style="gap:8px"><span class="sub">Learn from my allow / block</span><span class="mini"><input type="checkbox" id="ai_learn" data-action="ai-learn"><span class="t"></span><span class="k"></span></span></label>
       </div>
-      <div class="row" style="margin-top:12px;align-items:center;gap:12px;flex-wrap:wrap">
-        <span style="color:var(--muted);font-size:12px">Auto-retrain</span>
-        <label class="mini"><input type="checkbox" id="ai_auto" onchange="setAI({autotrain:this.checked})"><span class="t"></span><span class="k"></span></label>
-        <span style="color:var(--muted);font-size:12px">every</span>
-        <input type="number" id="ai_days" min="1" max="90" class="numin" onchange="setAI({train_days:parseInt(this.value)||7})">
-        <span style="color:var(--muted);font-size:12px">days</span>
-        <button class="primary" id="ai_retrain" onclick="retrainAI()">Retrain now</button>
+      <div class="row" style="margin-top:12px;gap:12px">
+        <span class="sub">Auto-retrain</span>
+        <span class="mini"><input type="checkbox" id="ai_auto" data-action="ai-auto"><span class="t"></span><span class="k"></span></span>
+        <span class="sub">every</span>
+        <input type="number" id="ai_days" class="numin" min="1" max="90" data-action="ai-days">
+        <span class="sub">days</span>
+        <button class="primary" id="ai_retrain" data-action="ai-retrain">Retrain now</button>
       </div>
-      <div style="color:var(--muted);font-size:12px;margin-top:8px;line-height:1.4">
-        Every domain you block or allow teaches the model instantly. Auto-retrain rebuilds it from the latest HaGeZi
-        lists plus all your feedback. In the log below, use <b>safe?</b> / <b>bad?</b> to correct the AI.</div>
+      <div class="sub" style="margin-top:8px;line-height:1.4">Every domain you block or allow teaches the model instantly. Auto-retrain rebuilds it from the latest HaGeZi lists plus all your feedback. In the log above, use <b>safe?</b> / <b>bad?</b> to correct the AI.</div>
     </div>
   </div>
 
-  <div class="panel" style="margin-top:16px">
-    <h2>Server</h2>
-    <div id="server"></div>
+  <!-- rules + lists -->
+  <div class="grid2">
+    <div class="panel">
+      <h2>Custom rules</h2>
+      <div class="row">
+        <input type="text" id="rdom" placeholder="domain.com" style="flex:1;min-width:150px">
+        <button class="primary" data-action="rule-add" data-kind="block">Block</button>
+        <button data-action="rule-add" data-kind="allow">Allow</button>
+      </div>
+      <div class="k2">Blocked</div><div id="ublock"></div>
+      <div class="k2">Allowed</div><div id="uallow"></div>
+    </div>
+    <div class="panel">
+      <h2>Blocklists</h2>
+      <div id="lists"></div>
+      <button class="primary" style="width:100%;margin-top:12px" data-action="lists-refresh">Update now</button>
+    </div>
   </div>
+
+  <div class="panel"><h2>Server</h2><div id="server"></div></div>
 
   <div class="foot">Adless · self-hosted DNS filtering · point your devices' DNS here</div>
 </div>
 
-<script>
-const $ = id => document.getElementById(id);
-const esc = s => (s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let cfg = {};
-
-async function api(path, opts){ const r = await fetch(path, opts); if(!r.ok) throw new Error(await r.text()); return r.json(); }
-
-function bars(el, items, max, red){
-  const top = items[0] ? items[0].count : 1;
-  el.innerHTML = items.length ? items.map(it => `
-    <div class="bar ${red?'red':''}">
-      <span class="name" title="${esc(it.name)}">${esc(it.name)}</span>
-      <span class="meter"><span class="fill" style="width:${Math.max(4, it.count*100/top)}%"></span></span>
-      <span class="c">${it.count}</span>
-    </div>`).join('') : '<div style="color:var(--muted)">No data yet.</div>';
-}
-
-function fmtTime(ms){ const d = new Date(ms); return d.toLocaleTimeString(); }
-
-async function loadState(){
-  try{
-    const s = await api('/api/state');
-    cfg = s.config;
-    $('ver').textContent = 'v' + s.version;
-    const st = s.stats;
-    $('s_total').textContent = st.total.toLocaleString();
-    $('s_blocked').textContent = st.blocked.toLocaleString();
-    $('s_pct').textContent = (st.block_pct||0) + '%';
-    $('s_rules').textContent = (s.filter.rules||0).toLocaleString();
-    $('s_cached').textContent = st.cached.toLocaleString();
-    $('ai_counts').textContent = `${(st.ai_blocked||0).toLocaleString()} blocked · ${(st.ai_flagged||0).toLocaleString()} flagged by AI`;
-    bars($('topblocked'), st.top_blocked||[], true, true);
-    bars($('topclients'), st.top_clients||[], false, false);
-
-    $('power').checked = cfg.enabled;
-    $('pstate').textContent = cfg.enabled ? 'Protection on' : 'Protection paused';
-    $('psub').textContent = cfg.enabled ? 'Filtering all queries' : 'Everything is passing through';
-
-    chips('blockchips', cfg.user_block||[], 'block');
-    chips('allowchips', cfg.user_allow||[], 'allow');
-
-    renderLists(s.filter.lists||[]);
-
-    const loaded = s.filter.loaded_at ? new Date(s.filter.loaded_at*1000).toLocaleString() : 'not yet';
-    $('server').innerHTML =
-      `<span class="pill">DNS ${esc(cfg.dns_listen)}</span>`+
-      `<span class="pill">Mode: ${esc(cfg.block_mode)}</span>`+
-      `<span class="pill">Refresh every ${cfg.refresh_hours}h</span>`+
-      `<span class="pill">Lists loaded: ${loaded}</span>`+
-      (cfg.upstreams||[]).map(u=>`<span class="pill">↑ ${esc(u)}</span>`).join('');
-  }catch(e){ /* server may be briefly busy */ }
-}
-
-function chips(id, arr, kind){
-  $(id).innerHTML = arr.length ? arr.map(d => `
-    <span class="chip ${kind==='allow'?'allow':''}"><b>${esc(d)}</b>
-      <button class="x" onclick="rule('remove','${kind}','${esc(d)}')">×</button></span>`).join('')
-    : '<span style="color:var(--muted);font-size:12px">none</span>';
-}
-
-function renderLists(lists){
-  const on = lists.filter(l=>l.enabled).length;
-  const order = [], byGroup = {};
-  lists.forEach(l => { const g = l.group || 'Other'; if(!byGroup[g]){byGroup[g]=[];order.push(g);} byGroup[g].push(l); });
-  let html = `<div class="lists-sum">${on} of ${lists.length} lists enabled</div>`;
-  for(const g of order){
-    const arr = byGroup[g], gon = arr.filter(l=>l.enabled).length;
-    html += `<div class="grouphdr"><span>${esc(g)}</span><span class="cnt">${gon}/${arr.length} on</span></div>`;
-    html += arr.map(l => `
-      <div class="listrow">
-        <div class="meta"><b>${esc(l.name)}</b><div class="d" title="${esc(l.url)}">${esc(l.desc||'')}</div></div>
-        <label class="mini"><input type="checkbox" ${l.enabled?'checked':''}
-          onchange="toggleList('${esc(l.name)}',this.checked)"><span class="t"></span><span class="k"></span></label>
-      </div>`).join('');
-  }
-  $('lists').innerHTML = html;
-}
-
-async function loadLog(){
-  try{
-    const rows = await api('/api/querylog?n=120');
-    $('log').innerHTML = rows.map(r => {
-      const sc = r.score ? ` ${Math.round(r.score*100)}%` : '';
-      const tag = r.blocked ? (r.ai ? `<span class="tag ai">AI blocked${sc}</span>` : '<span class="tag b">blocked</span>')
-        : r.flagged ? `<span class="tag f">AI flag${sc}</span>`
-        : r.cached ? '<span class="tag c">cached</span>' : '<span class="tag a">allowed</span>';
-      const teach = (r.blocked || r.flagged)
-        ? `<button class="teach" title="This is safe — the AI was wrong" onclick="teachAI('${esc(r.domain)}',false)">safe?</button>`
-        : `<button class="teach" title="This is an ad / threat" onclick="teachAI('${esc(r.domain)}',true)">bad?</button>`;
-      return `<tr><td>${fmtTime(r.time)}</td><td class="dom" title="${esc(r.domain)}">${esc(r.domain)}</td>`+
-        `<td>${esc(r.type)}</td><td>${esc(r.client)}</td><td style="white-space:nowrap">${tag}${teach}</td></tr>`;
-    }).join('');
-  }catch(e){}
-}
-
-async function toggle(){ try{ await api('/api/toggle',{method:'POST'}); }catch(e){} loadState(); }
-async function rule(action, kind, domain){
-  try{ await api('/api/rules',{method:'POST',body:JSON.stringify({action,kind,domain})}); }catch(e){ alert(e.message); }
-  loadState();
-}
-function addRule(kind){ const v=$('rdom').value.trim(); if(!v) return; $('rdom').value=''; rule('add',kind,v); }
-async function toggleList(name, enabled){
-  try{ await api('/api/lists',{method:'POST',body:JSON.stringify({action:'toggle',name,enabled})}); }catch(e){}
-  loadState();
-}
-async function refreshLists(btn){
-  btn.textContent='Updating…'; btn.disabled=true;
-  try{ await api('/api/lists',{method:'POST',body:JSON.stringify({action:'refresh'})}); }catch(e){}
-  setTimeout(()=>{ btn.textContent='Update now'; btn.disabled=false; loadState(); }, 4000);
-}
-
-let aiMetrics = null;
-function nearestPoint(thr){
-  if(!aiMetrics || !aiMetrics.points) return null;
-  let best=null, nd=1e9;
-  for(const p of aiMetrics.points){ const d=Math.abs(p.threshold-thr); if(d<nd){nd=d; best=p;} }
-  return best;
-}
-const pct = x => (x==null?'–':(Math.round(x*1000)/10)+'%');
-const aiStat = (k,v) => `<div class="aistat"><span>${k}</span><span class="v">${v}</span></div>`;
-function renderAI(a){
-  $('ai_ready').textContent = a.ready ? 'model loaded' : 'no model';
-  $('ai_enabled').checked = !!a.enabled;
-  $('ai_thr').value = a.threshold;
-  $('ai_thrval').textContent = Math.round(a.threshold*1000)/10 + '%';
-  $('mode_flag').classList.toggle('on', a.mode==='flag');
-  $('mode_block').classList.toggle('on', a.mode==='block');
-  $('ai_learn').checked = !!a.learn;
-  $('ai_auto').checked = !!a.autotrain;
-  if(document.activeElement !== $('ai_days')) $('ai_days').value = a.train_days||7;
-  $('ai_fb').textContent = `${(a.feedback||0).toLocaleString()} things taught`;
-  const last = $('ai_last');
-  if(a.training){ last.style.display=''; last.textContent='retraining…'; }
-  else if(a.last_train){ last.style.display=''; last.textContent=a.last_train; }
-  else last.style.display='none';
-  const rb = $('ai_retrain'); rb.disabled = !!a.training; rb.textContent = a.training?'Retraining…':'Retrain now';
-  const m = a.metrics; aiMetrics = m;
-  if(m){
-    const p = nearestPoint(a.threshold);
-    $('ai_metrics').innerHTML =
-      aiStat('Model AUC', (m.auc!=null?m.auc:'–')) +
-      aiStat('Precision at this confidence', p?pct(p.precision):'–') +
-      aiStat('Catches (recall)', p?pct(p.recall):'–') +
-      aiStat('False positives', p?pct(p.false_positive_rate):'–') +
-      aiStat('Trained on', (m.positives||0).toLocaleString()+' bad + '+(m.negatives||0).toLocaleString()+' good domains') +
-      aiStat('Never-block whitelist', (m.benign_list_size||0).toLocaleString()+' top sites') +
-      aiStat('Trained at', m.trained_at? new Date(m.trained_at).toLocaleString() : '–');
-  } else {
-    $('ai_metrics').innerHTML = '<div style="color:var(--muted)">No model metrics.</div>';
-  }
-}
-async function loadAI(){ try{ renderAI(await api('/api/ai')); }catch(e){} }
-async function setAI(patch){ try{ renderAI(await api('/api/ai',{method:'POST',body:JSON.stringify(patch)})); }catch(e){} loadState(); }
-async function teachAI(domain, bad){
-  try{ await api('/api/ai/feedback',{method:'POST',body:JSON.stringify({domain,bad})}); }catch(e){ alert(e.message); }
-  loadAI(); loadLog(); loadState();
-}
-async function retrainAI(){
-  const b=$('ai_retrain'); b.disabled=true; b.textContent='Retraining…';
-  try{ await api('/api/ai/retrain',{method:'POST'}); }catch(e){}
-  const poll=setInterval(async()=>{ try{ const a=await api('/api/ai'); renderAI(a); if(!a.training) clearInterval(poll); }catch(e){} }, 2000);
-}
-
-loadState(); loadLog(); loadAI();
-setInterval(loadAI, 5000);
-setInterval(loadState, 2000);
-setInterval(loadLog, 3000);
-</script>
+<script src="/app.js" defer></script>
 </body>
 </html>

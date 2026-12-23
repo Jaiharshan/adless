@@ -3,6 +3,8 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
+	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,32 +14,86 @@ import (
 //go:embed web/index.html
 var indexHTML []byte
 
-// Web is the dashboard: a small JSON API plus one embedded HTML page.
+//go:embed web/app.js
+var appJS []byte
+
+// Web is the dashboard: a small JSON API plus one embedded HTML page and its JS.
 type Web struct {
 	cfg    *Config
 	filter *Filter
 	stats  *Stats
 	srv    *Server
+	auth   *Auth
+	secure bool // served over HTTPS (sets the Secure cookie flag)
 	mux    *http.ServeMux
 }
 
-func NewWeb(cfg *Config, f *Filter, s *Stats, srv *Server) *Web {
-	w := &Web{cfg: cfg, filter: f, stats: s, srv: srv, mux: http.NewServeMux()}
+func NewWeb(cfg *Config, f *Filter, s *Stats, srv *Server, auth *Auth, secure bool) *Web {
+	w := &Web{cfg: cfg, filter: f, stats: s, srv: srv, auth: auth, secure: secure, mux: http.NewServeMux()}
+	// Public: the shell page, its script, and the auth endpoints. The page holds
+	// no secrets; all data lives behind the guarded APIs below.
 	w.mux.HandleFunc("/", w.index)
-	w.mux.HandleFunc("/api/state", w.state)
-	w.mux.HandleFunc("/api/querylog", w.querylog)
-	w.mux.HandleFunc("/api/toggle", w.toggle)
-	w.mux.HandleFunc("/api/rules", w.rules)
-	w.mux.HandleFunc("/api/lists", w.lists)
-	w.mux.HandleFunc("/api/ai", w.ai)
-	w.mux.HandleFunc("/api/ai/feedback", w.aiFeedback)
-	w.mux.HandleFunc("/api/ai/retrain", w.aiRetrain)
+	w.mux.HandleFunc("/app.js", w.appjs)
+	w.mux.HandleFunc("/api/auth/status", w.authStatus)
+	w.mux.HandleFunc("/api/auth/setup", w.authSetup)
+	w.mux.HandleFunc("/api/auth/login", w.authLogin)
+	w.mux.HandleFunc("/api/auth/logout", w.authLogout)
+	// Everything that reads or changes state requires a valid session.
+	w.mux.HandleFunc("/api/state", w.guard(w.state))
+	w.mux.HandleFunc("/api/querylog", w.guard(w.querylog))
+	w.mux.HandleFunc("/api/toggle", w.guard(w.toggle))
+	w.mux.HandleFunc("/api/rules", w.guard(w.rules))
+	w.mux.HandleFunc("/api/lists", w.guard(w.lists))
+	w.mux.HandleFunc("/api/ai", w.guard(w.ai))
+	w.mux.HandleFunc("/api/ai/feedback", w.guard(w.aiFeedback))
+	w.mux.HandleFunc("/api/ai/retrain", w.guard(w.aiRetrain))
 	return w
 }
 
 func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
-	rw.Header().Set("X-Content-Type-Options", "nosniff")
+	h := rw.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "no-referrer")
+	// Strict CSP: scripts only from our own origin (no inline JS), which neutralises
+	// any HTML/attribute injected via a crafted domain name in the query log.
+	h.Set("Content-Security-Policy",
+		"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
+			"img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+	// CSRF: reject cross-origin state-changing requests (defence in depth on top of
+	// the SameSite=Strict session cookie).
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if o := r.Header.Get("Origin"); o != "" && !sameOrigin(o, r.Host) {
+			http.Error(rw, "cross-origin request refused", http.StatusForbidden)
+			return
+		}
+	}
 	w.mux.ServeHTTP(rw, r)
+}
+
+func sameOrigin(origin, host string) bool {
+	if i := strings.Index(origin, "://"); i >= 0 {
+		origin = origin[i+3:]
+	}
+	return strings.EqualFold(origin, host)
+}
+
+func (w *Web) guard(h http.HandlerFunc) http.HandlerFunc {
+	return func(rw http.ResponseWriter, r *http.Request) {
+		if !w.auth.valid(r) {
+			http.Error(rw, "authentication required", http.StatusUnauthorized)
+			return
+		}
+		h(rw, r)
+	}
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 func (w *Web) index(rw http.ResponseWriter, r *http.Request) {
@@ -47,6 +103,82 @@ func (w *Web) index(rw http.ResponseWriter, r *http.Request) {
 	}
 	rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 	rw.Write(indexHTML)
+}
+
+func (w *Web) appjs(rw http.ResponseWriter, r *http.Request) {
+	rw.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	rw.Write(appJS)
+}
+
+// ---- auth endpoints ----
+
+func (w *Web) authStatus(rw http.ResponseWriter, r *http.Request) {
+	writeJSON(rw, map[string]any{
+		"configured": w.cfg.authConfigured(),
+		"authed":     w.auth.valid(r),
+		"secure":     w.secure,
+	})
+}
+
+func decodeCreds(r *http.Request) (user, pass string, ok bool) {
+	var q struct {
+		User string `json:"user"`
+		Pass string `json:"pass"`
+	}
+	if json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&q) != nil {
+		return "", "", false
+	}
+	return strings.TrimSpace(q.User), q.Pass, true
+}
+
+func (w *Web) authSetup(rw http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(rw, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	if w.cfg.authConfigured() {
+		http.Error(rw, "an admin account already exists", http.StatusConflict)
+		return
+	}
+	user, pass, ok := decodeCreds(r)
+	if !ok || user == "" || len(pass) < minPassLen {
+		http.Error(rw, "username required; password must be at least 8 characters", http.StatusBadRequest)
+		return
+	}
+	w.cfg.setAuth(user, pass)
+	w.auth.issue(rw, w.secure)
+	writeJSON(rw, map[string]any{"ok": true})
+}
+
+func (w *Web) authLogin(rw http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(rw, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	ip := clientIP(r)
+	if locked, d := w.auth.locked(ip); locked {
+		rw.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
+		http.Error(rw, "too many attempts — try again in "+d.Round(time.Second).String(), http.StatusTooManyRequests)
+		return
+	}
+	user, pass, ok := decodeCreds(r)
+	if !ok {
+		http.Error(rw, "bad json", http.StatusBadRequest)
+		return
+	}
+	if !w.cfg.checkLogin(user, pass) {
+		w.auth.recordFail(ip)
+		http.Error(rw, "invalid username or password", http.StatusUnauthorized)
+		return
+	}
+	w.auth.recordSuccess(ip)
+	w.auth.issue(rw, w.secure)
+	writeJSON(rw, map[string]any{"ok": true})
+}
+
+func (w *Web) authLogout(rw http.ResponseWriter, r *http.Request) {
+	w.auth.revoke(rw, r)
+	writeJSON(rw, map[string]any{"ok": true})
 }
 
 func writeJSON(rw http.ResponseWriter, v any) {

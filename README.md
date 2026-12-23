@@ -50,7 +50,12 @@ an on-device learning classifier on top.
 - **Answer cache** with real TTLs, so repeat lookups are instant and upstream
   traffic drops.
 - **Live dashboard** — totals, % blocked, most-blocked domains, top clients, a
-  live query log, list toggles, and a protection on/off switch.
+  live query log, list toggles, and a protection on/off switch. Responsive, so it
+  works on a phone as well as a desktop.
+- **Protected by a login.** A first-run setup page creates one admin account; the
+  password is stored only as a PBKDF2-HMAC-SHA256 hash, and every API and page
+  sits behind a session cookie. Optional **HTTPS** with one flag. See
+  [Security & login](#security--login).
 - **Tiny & dependency-free.** Pure Go standard library; the DNS engine is
   implemented from the wire format up. No CGO, no modules to fetch.
 
@@ -142,13 +147,64 @@ GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags "-s -w" -o adless-linux-
 | `cache_seconds` | TTL cap for the answer cache |
 | `lists` | blocklist sources (`name`, `url`, `enabled`) |
 | `user_block` / `user_allow` | your custom rules |
+| `auth_user` | dashboard admin username (set on first run) |
+| `auth_cred` | PBKDF2-HMAC-SHA256 password **hash** — never the password |
+| `tls_enabled` | serve the dashboard over HTTPS |
 
-Flags `-data`, `-dns`, `-http` override the file for a run.
+Flags override the file for a run: `-data`, `-dns`, `-http`, `-tls`
+(enable HTTPS), `-tls-cert` / `-tls-key` (use your own certificate).
+
+The config file holds the password hash, so it is written `0600` in a `0700`
+data dir.
+
+## Security & login
+
+Adless is meant to run on your LAN, but it no longer trusts the network blindly:
+
+- **First-run setup.** The first time you open the dashboard it asks you to create
+  a single admin account (username + password, 8+ chars). Until then no data is
+  served — every API returns `401`.
+- **Password storage.** Only a **PBKDF2-HMAC-SHA256** hash (210k iterations, random
+  16-byte salt) is stored, compared in constant time. The plaintext is never
+  written anywhere. All standard library — still zero dependencies.
+- **Sessions.** Login issues a random 256-bit token in an **HttpOnly**,
+  **SameSite=Strict** cookie (and **Secure** under HTTPS), with a sliding 7-day
+  expiry. "Sign out" revokes it server-side.
+- **Brute-force protection.** Five wrong passwords from an IP triggers a growing
+  lockout (up to 15 min).
+- **Hardened responses.** A strict **Content-Security-Policy** (`script-src 'self'`
+  — no inline JS), plus `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`
+  and `Referrer-Policy: no-referrer`. State-changing requests are rejected if their
+  `Origin` is cross-site (CSRF defence on top of the SameSite cookie).
+- **Query-log safety.** Attacker-controlled domain names in the log are escaped and
+  stripped of control bytes, and the UI uses no inline event handlers — so a
+  crafted domain can't inject script into your browser.
+- **DNS hardening.** Upstream replies are accepted only if their transaction ID
+  matches the request (anti-spoofing), and the per-packet worker pool is bounded so
+  a flood can't exhaust memory.
+
+### Turn on HTTPS
+
+```bash
+adless -tls                       # self-signed cert, auto-generated into <data>/tls/
+adless -tls-cert cert.pem -tls-key key.pem   # or bring your own
+```
+
+A self-signed cert shows a one-time browser warning (it's valid for `localhost`,
+`adless.local` and the box's LAN IPs). For a trusted cert, pass your own with
+`-tls-cert` / `-tls-key`.
 
 ## HTTP API
 
+All `/api/*` below require a valid session cookie (set by setup/login); without
+one they return `401`.
+
 | Method & path | Purpose |
 |---|---|
+| `GET /api/auth/status` | `{configured, authed, secure}` — public |
+| `POST /api/auth/setup` | first-run only: `{user, pass}` creates the admin |
+| `POST /api/auth/login` | `{user, pass}` → session cookie (rate-limited) |
+| `POST /api/auth/logout` | revoke the session |
 | `GET /api/state` | config + stats + filter summary |
 | `GET /api/querylog?n=100` | recent queries, newest first |
 | `POST /api/toggle` | flip protection on/off |
@@ -254,8 +310,10 @@ adless/
 ## Limitations (honest scope vs AdGuard Home)
 
 - No DNS-over-HTTPS/TLS/QUIC **server** (upstreams are plain UDP). Fine on a LAN.
+  The *dashboard* can run over HTTPS; DNS itself is plain UDP/TCP.
 - No per-client rules, schedules, DHCP server, or "safe search" rewriting.
-- No dashboard authentication — keep the dashboard port on your LAN only.
+- Single admin account (no multi-user roles). The DNS listener itself is open to
+  anyone who can reach it — keep it on your LAN.
 - Blocklist parsing covers hosts + `||domain^`; cosmetic/regex rules are ignored
   (a DNS filter can't apply them).
 

@@ -96,6 +96,9 @@ type Config struct {
 	AIAutoTrain  bool         `json:"ai_autotrain"`   // periodically retrain from fresh lists + feedback
 	AITrainDays  int          `json:"ai_train_days"`  // days between auto-retrains
 	AISettingsV  int          `json:"ai_settings_v"`  // migration marker for AI defaults
+	AuthUser     string       `json:"auth_user,omitempty"` // dashboard admin username
+	AuthCred     string       `json:"auth_cred,omitempty"` // pbkdf2$iter$salt$hash (never exposed via API)
+	TLSEnabled   bool         `json:"tls_enabled"`    // serve the dashboard over HTTPS
 	Lists        []ListSource `json:"lists"`          // blocklist sources
 	UserBlock    []string     `json:"user_block"`     // extra domains to block
 	UserAllow    []string     `json:"user_allow"`     // domains to never block
@@ -155,7 +158,7 @@ func (c *Config) mergeCatalog() {
 
 // LoadConfig reads the config file, or writes and returns defaults if absent.
 func LoadConfig(dataDir string) (*Config, error) {
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil { // may hold a password hash
 		return nil, err
 	}
 	path := filepath.Join(dataDir, "adless.json")
@@ -197,7 +200,7 @@ func (c *Config) Save() error {
 		return err
 	}
 	tmp := c.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	if err := os.WriteFile(tmp, data, 0o600); err != nil { // holds the password hash
 		return err
 	}
 	return os.Rename(tmp, c.path)

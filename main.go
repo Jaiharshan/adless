@@ -17,6 +17,9 @@ func main() {
 	dataDir := flag.String("data", envOr("ADLESS_DATA", "adless-data"), "directory for config, lists and logs")
 	dnsAddr := flag.String("dns", "", "override the DNS listen address (e.g. :5353)")
 	httpAddr := flag.String("http", "", "override the dashboard listen address (e.g. :3000)")
+	tlsOn := flag.Bool("tls", false, "serve the dashboard over HTTPS (self-signed cert if none supplied)")
+	tlsCert := flag.String("tls-cert", "", "path to a TLS certificate (PEM); enables HTTPS")
+	tlsKey := flag.String("tls-key", "", "path to the TLS private key (PEM)")
 	flag.Parse()
 
 	cfg, err := LoadConfig(*dataDir)
@@ -29,6 +32,34 @@ func main() {
 	if *httpAddr != "" {
 		cfg.HTTPListen = *httpAddr
 	}
+
+	// TLS: the flag enables HTTPS and persists; explicit cert/key override the
+	// auto-generated self-signed pair.
+	cfg.mu.RLock()
+	tlsEnabled := cfg.TLSEnabled
+	cfg.mu.RUnlock()
+	if *tlsOn {
+		tlsEnabled = true
+	}
+	secure := false
+	var certFile, keyFile string
+	if tlsEnabled || (*tlsCert != "" && *tlsKey != "") {
+		secure = true
+		if *tlsCert != "" && *tlsKey != "" {
+			certFile, keyFile = *tlsCert, *tlsKey
+		} else {
+			c, k, err := ensureCert(cfg.DataDir)
+			if err != nil {
+				log.Fatalf("tls: %v", err)
+			}
+			certFile, keyFile = c, k
+		}
+		cfg.mu.Lock()
+		cfg.TLSEnabled = true
+		cfg.mu.Unlock()
+		_ = cfg.Save()
+	}
+	auth := NewAuth()
 
 	stats := NewStats(5000)
 	filter := NewFilter(cfg)
@@ -48,10 +79,16 @@ func main() {
 	}
 	defer tcp.Close()
 
-	web := NewWeb(cfg, filter, stats, srv)
+	web := NewWeb(cfg, filter, stats, srv, auth, secure)
 	httpSrv := &http.Server{Addr: cfg.HTTPListen, Handler: web}
 	go func() {
-		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		var err error
+		if secure {
+			err = httpSrv.ListenAndServeTLS(certFile, keyFile)
+		} else {
+			err = httpSrv.ListenAndServe()
+		}
+		if err != nil && err != http.ErrServerClosed {
 			log.Fatalf("dashboard %s: %v", cfg.HTTPListen, err)
 		}
 	}()
@@ -61,7 +98,11 @@ func main() {
 	// Optionally retrain the AI model periodically from fresh lists + feedback.
 	go autoTrainLoop(cfg, srv.AI)
 
-	banner(cfg, filter)
+	scheme := "http"
+	if secure {
+		scheme = "https"
+	}
+	banner(cfg, filter, scheme, secure, certFile, !cfg.authConfigured())
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
@@ -117,19 +158,22 @@ func autoTrainLoop(cfg *Config, c *Classifier) {
 	}
 }
 
-func banner(cfg *Config, filter *Filter) {
+func banner(cfg *Config, filter *Filter, scheme string, secure bool, certFile string, setupNeeded bool) {
 	fmt.Printf(`
   Adless %s  —  network ad & tracker blocker
   -------------------------------------------------
   DNS server : %s  (udp/tcp)
-  Dashboard  : http://localhost%s
-  Rules      : %d
+  Dashboard  : %s://localhost%s
+%s  Rules      : %d
   Upstreams  : %v
 
   Point a device's DNS to this machine's IP to filter it.
   Press Ctrl+C to stop.
 
-`, version, cfg.DNSListen, cfg.HTTPListen, filter.RuleCount(), cfg.Upstreams)
+`, version, cfg.DNSListen, scheme, cfg.HTTPListen, tlsBanner(secure, certFile), filter.RuleCount(), cfg.Upstreams)
+	if setupNeeded {
+		fmt.Printf("  First run: open %s://<this-machine>%s and create your admin login.\n\n", scheme, cfg.HTTPListen)
+	}
 }
 
 func hintPort53(addr string) string {

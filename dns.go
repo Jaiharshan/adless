@@ -19,6 +19,7 @@ type Server struct {
 
 	cache sync.Map // "name|qtype" -> cacheItem
 	dial  net.Dialer
+	sem   chan struct{} // caps concurrent query goroutines
 }
 
 type cacheItem struct {
@@ -27,7 +28,11 @@ type cacheItem struct {
 }
 
 func NewServer(cfg *Config, f *Filter, s *Stats) *Server {
-	return &Server{cfg: cfg, filter: f, stats: s, dial: net.Dialer{Timeout: 3 * time.Second}}
+	return &Server{
+		cfg: cfg, filter: f, stats: s,
+		dial: net.Dialer{Timeout: 3 * time.Second},
+		sem:  make(chan struct{}, 2048), // bound concurrent goroutines under a flood
+	}
 }
 
 // ---- wire-format helpers -------------------------------------------------
@@ -240,6 +245,9 @@ func (s *Server) forward(req []byte) []byte {
 		if err != nil || n < 12 {
 			continue
 		}
+		if be16(buf, 0) != be16(req, 0) { // reply must match our transaction ID
+			continue
+		}
 		return buf[:n]
 	}
 	return nil
@@ -344,12 +352,21 @@ func (s *Server) ListenUDP(addr string) (*net.UDPConn, error) {
 			}
 			req := make([]byte, n)
 			copy(req, buf[:n])
-			go func(req []byte, caddr *net.UDPAddr) {
+			handle := func(req []byte, caddr *net.UDPAddr) {
 				resp := s.Handle(req, caddr.IP.String())
 				if resp != nil {
 					conn.WriteToUDP(resp, caddr)
 				}
-			}(req, caddr)
+			}
+			select {
+			case s.sem <- struct{}{}: // spawn a goroutine while under the cap
+				go func(req []byte, caddr *net.UDPAddr) {
+					defer func() { <-s.sem }()
+					handle(req, caddr)
+				}(req, caddr)
+			default: // at the cap — handle inline to apply backpressure
+				handle(req, caddr)
+			}
 		}
 	}()
 	return conn, nil
