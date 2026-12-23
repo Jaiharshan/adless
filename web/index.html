@@ -125,7 +125,7 @@
   .modebtn:hover{border-color:var(--line2);color:var(--text)}
   .modebtn.on{background:var(--grad);border-color:transparent;color:#042027;box-shadow:0 5px 16px rgba(25,227,194,.22)}
   input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer;height:6px}
-  .numin{width:64px}
+  input[type=number].numin{width:60px;padding:7px 6px;text-align:center}
 
   /* AI + lists */
   .k2{color:var(--muted);font-size:12px;margin:16px 0 7px}
@@ -154,7 +154,7 @@
   .authcard .tls{font-size:12px;text-align:center}
   .ok{color:var(--good)}
 
-  @media(max-width:860px){ .grid2{grid-template-columns:1fr} }
+  @media(max-width:860px){ .grid2{grid-template-columns:1fr;gap:0} } /* panels already carry a bottom margin */
   @media(max-width:620px){ .aigrid{grid-template-columns:1fr} .brand{font-size:23px} .status{padding:6px 10px 6px 14px} .wrap{padding-top:18px} .panel{padding:18px} }
   @media(max-width:420px){ .cards{grid-template-columns:1fr 1fr} }
 </style>
@@ -237,7 +237,7 @@
   <!-- AI -->
   <div class="panel">
     <div class="row" style="justify-content:space-between">
-      <div class="row" style="gap:10px"><h2 style="margin:0">AI threat detection</h2><span class="pill" id="ai_ready">—</span><span class="pill" id="ai_counts">—</span></div>
+      <div class="row" style="gap:10px"><h2 style="margin:0">AI threat detection</h2><span class="pill" id="ai_ready">—</span></div>
       <label class="row" style="gap:8px"><span class="sub">Enable</span><span class="mini"><input type="checkbox" id="ai_enabled" data-action="ai-enable"><span class="t"></span><span class="k"></span></span></label>
     </div>
     <div class="aigrid" style="margin-top:10px">
@@ -265,9 +265,7 @@
       <div class="row" style="margin-top:12px;gap:12px">
         <span class="sub">Auto-retrain</span>
         <span class="mini"><input type="checkbox" id="ai_auto" data-action="ai-auto"><span class="t"></span><span class="k"></span></span>
-        <span class="sub">every</span>
-        <input type="number" id="ai_days" class="numin" min="1" max="90" data-action="ai-days">
-        <span class="sub">days</span>
+        <span class="row" style="gap:8px;flex-wrap:nowrap"><span class="sub">every</span><input type="number" id="ai_days" class="numin" min="1" max="90" data-action="ai-days"><span class="sub">days</span></span>
         <button class="primary" id="ai_retrain" data-action="ai-retrain">Retrain now</button>
       </div>
       <div class="sub" style="margin-top:8px;line-height:1.4">Every domain you block or allow teaches the model instantly. Auto-retrain rebuilds it from the latest HaGeZi lists plus all your feedback. In the log above, use <b>safe?</b> / <b>bad?</b> to correct the AI.</div>
