@@ -3,8 +3,8 @@
 <h1 align="center">Adless</h1>
 
 <p align="center">
-  <b>Self-hosted DNS ad, tracker &amp; threat blocker — with an on-device AI that learns.</b><br>
-  One ~8&nbsp;MB static binary. No runtime, no GPU, no Python. Built for a headless, low-spec box.
+  <b>Blocks ads, trackers and dangerous websites for every device in your home.</b><br>
+  Free, private, and small enough to run on an old laptop.
 </p>
 
 <p align="center">
@@ -16,409 +16,239 @@
 
 <p align="center"><img src="docs/hero.png" alt="Adless dashboard on a computer and a phone" width="100%"></p>
 
-<p align="center">
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#screenshots">Screenshots</a> ·
-  <a href="#quick-start-test-it-on-your-pc-first">Quick start</a> ·
-  <a href="#install-on-a-linux-box">Install</a> ·
-  <a href="#the-ai-layer">The AI</a> ·
-  <a href="#security--login">Security</a> ·
-  <a href="#credits">Credits</a>
-</p>
+## Where to start
 
-A small, self-hosted **DNS ad &amp; tracker blocker** with a web dashboard — an
-original, lightweight take on AdGuard Home, built for a **headless, low-spec
-machine**. It is **not** a copy of AdGuard Home's code: it's a clean, independent
-implementation of the same idea — a filtering DNS resolver plus a dashboard — with
-an on-device learning classifier on top.
+| You want to... | Go to |
+|---|---|
+| Understand what this is, in simple words | [Adless in one minute](#adless-in-one-minute) |
+| See the main features | [Key points](#key-points) |
+| Know what it can and cannot block | [What to expect](#what-to-expect) |
+| Set it up at home | [Setup guide](docs/setup-guide.md) |
+| Fix a problem | [Troubleshooting](docs/setup-guide.md#troubleshooting) |
+| See every blocklist | [Blocklist catalog](docs/blocklists.md) |
+| Read how the code, AI, API and security work | [Technical guide](docs/technical-guide.md) |
 
-## How it works
+## Adless in one minute
 
-Every app and website first asks a DNS server "where is this site?". Adless becomes
-that server for your home. It answers normally for real sites, and gives a dead end for
-ads, trackers and malware, so they never load. Nothing is installed on your devices.
+Every website has a name, like `example.com`. Before your phone can open it, it asks a
+**DNS server** for the address. DNS is the phone book of the internet.
+
+Ads and trackers have names too. **Adless is a phone book that refuses to give out the
+address of ads, trackers and dangerous sites.** Your device cannot reach them, so they do
+not load. Normal websites work as usual.
+
+You run it on one computer that stays on, and tell your router to use it. You do not
+install an app on each device.
 
 <p align="center"><img src="docs/network.png" alt="Phones, computers and TVs ask Adless. Ads, trackers and malware get 0.0.0.0. Normal websites are looked up at an upstream DNS server." width="900"></p>
 
+## Key points
+
+| | In simple words | For technical readers |
+|---|---|---|
+| **Covers the whole home** | Phones, computers, TVs and other devices, with no app to install on them | Filtering DNS server on UDP and TCP port 53 |
+| **Ready-made blocklists** | 32 lists, each with its own on/off switch. 3 good ones are already on | About 488,000 rules by default. Reads hosts files and <code>&#124;&#124;domain^</code> rules |
+| **AI for new threats** | Spots suspicious names that no list knows yet | Logistic regression on 12 name features plus hashed 3–5 letter pieces. AUC 0.88 |
+| **Learns from you** | Press **safe?** or **bad?** and it remembers | Online updates, plus a full retrain on your own machine |
+| **You are in control** | Allow or block any site yourself. Your allow rule always wins | Rules also cover every subdomain |
+| **Easy dashboard** | See what was blocked, on a computer or a phone | One built-in page and a JSON API |
+| **Private** | No Adless account, no cloud, no usage reports | Query log is kept in memory only, last 5,000 lookups |
+| **Protected** | Needs a password, and ignores anyone outside your home network | PBKDF2 password hash, HTTPS option, strict CSP, LAN-only guard |
+| **Fast** | Repeat lookups are answered almost instantly | Cache typically answers in under 1 ms. Upstreams back each other up after 300 ms |
+| **Light** | Runs on an old laptop | One file of about 9 MB, about 50–110 MB of memory, no dependencies |
+
+## What to expect
+
+Adless works by website **name**. That makes it simple and covers every device, but it also
+sets some limits.
+
+| Works well | Does not work |
+|---|---|
+| Ads in many apps and websites | YouTube ads, because they come from the same place as the videos |
+| Trackers that follow you between sites | Sponsored posts inside apps such as Instagram or Facebook |
+| Known scam, phishing and malware sites | Removing the empty box where an ad used to be |
+| Tracking by phones and smart TVs (optional lists) | Devices on mobile data, a VPN or their own private DNS |
+
+For the best result in a web browser, use Adless **together with** a browser ad blocker.
+Adless is an extra layer of safety, not a replacement for antivirus software.
+
+## How it works
+
 ### What happens to every lookup
 
+1. Your device asks Adless for a website's address.
+2. If the name is on **your allow list**, it goes through.
+3. If it is on a **blocklist**, it is blocked.
+4. If no list knows it, the **AI** checks how suspicious the name looks. Popular websites skip this.
+5. If it is fine, Adless gives the saved answer, or asks a public DNS server and saves the answer for next time.
+
+<details>
+<summary><b>Show the full flow chart</b></summary>
 <p align="center"><img src="docs/query-flow.png" alt="Flow chart: allow list, then blocklists, then the top-120,000 check, then the AI, then the cache, then an upstream DNS server" width="820"></p>
+With protection paused, a lookup goes straight to the "answer already saved?" step.
+</details>
 
-With protection paused, a lookup goes straight to the cache step.
+### What the AI does
 
-### When an upstream DNS server is slow
+Blocklists only know sites that someone has already reported. New scam sites appear every
+day, and their names often look alike: long, random, or stuffed with words like "login",
+"verify" and "prize". The AI learned these patterns from 250,000 bad and 250,000 good names.
 
-Adless does not sit and wait. If the first server is silent for 300 ms, it asks the next
-one too, and the first good answer wins.
+- **It runs on your own computer.** Names are not sent to any AI service, and it needs no graphics card.
+- **It is careful.** It starts in **flag only** mode: it marks suspicious names but does not
+  block them. You decide when to switch to **Block it**.
+- **It never blocks** the 120,000 popular sites it knows, or anything on your allow list.
+- **It is not perfect.** At the normal setting (99% sure), it caught about 41 of every 100
+  bad names in testing, and wrongly marked about 1 of every 100 good ones. Treat it as an
+  extra helper on top of the blocklists.
 
-<p align="center"><img src="docs/upstream.png" alt="Adless asks upstream 1. After 300 ms of silence it also asks upstream 2, which answers. Upstream 1 moves to the back of the queue." width="860"></p>
+<details>
+<summary><b>Show how it learns from you</b></summary>
+<p align="center"><img src="docs/learning.png" alt="Flow chart: corrections adjust the live model instantly, and a full retrain combines them with HaGeZi and Tranco data" width="820"></p>
+</details>
 
-## Screenshots
+More detail: [The AI layer](docs/technical-guide.md#the-ai-layer).
 
-Taken from a test copy with made-up traffic.
+## The dashboard
+
+These pictures are from a test copy with made-up traffic.
 
 ![Dashboard with totals, most blocked domains, top clients and the live query log](docs/dashboard.png)
 
-**Live query log.** See each lookup and why it was blocked. Use **safe?** and **bad?** to correct the AI.
+| Card | What it means |
+|---|---|
+| **Queries** | How many times your devices asked for a website's address |
+| **Blocked** | How many of those were stopped |
+| **Allowed** | How many went through |
+| **From cache** | How many were answered instantly from memory |
+| **Filter rules** | How many bad names Adless knows right now |
+| **AI caught** | How many the AI blocked, and how many it only flagged |
+
+**Live query log.** Shows each lookup and what happened to it. If something was blocked by
+mistake, press **safe?** next to it. If something bad got through, press **bad?**.
 
 ![Live query log](docs/query-log.png)
 
-**AI controls.** Choose flag or block, set how sure it must be, and see its measured accuracy.
+<details>
+<summary><b>More screenshots: AI controls, blocklists and phone view</b></summary>
 
 ![AI threat detection panel](docs/ai-panel.png)
 
 <table>
-  <tr>
-    <th>One switch per blocklist</th>
-    <th>Works on a phone</th>
-  </tr>
+  <tr><th>One switch per blocklist</th><th>Works on a phone</th></tr>
   <tr>
     <td align="center"><img src="docs/blocklists.png" alt="Blocklist switches" width="480"></td>
     <td align="center"><img src="docs/phone.png" alt="Dashboard on a phone" width="290"></td>
   </tr>
 </table>
+</details>
 
-## What it does
+## Get started
 
-- **Filters DNS for your whole network.** Point a device (or your router) at this
-  machine's IP as its DNS server; ads, trackers and malware domains are answered
-  with `0.0.0.0` (or NXDOMAIN) instead of the real address.
-- **Blocklists with a switch for each.** Knows 32 lists: 29 from **HaGeZi**, grouped
-  into Core protection, Security, Annoyances, Content control and per-vendor Device
-  trackers, plus one each from AdGuard, AdAway and StevenBlack. Every list is
-  an independent toggle on the dashboard, with a one-line description and a hint
-  on when to turn it off, so if blocking one breaks a service you flip just that
-  switch. Enabling a list downloads it on the spot. Defaults on: HaGeZi Multi PRO,
-  Threat Intel (Medium) and Pop-Up Ads.
-- **AI threat detection (on-device).** A tiny logistic-regression model, baked
-  into the binary, scores domains that *no blocklist covers yet* and catches
-  brand-new ad/phishing/malware names by their shape. Runs in microseconds, needs
-  no GPU or Python, and is safe by default: **flag-only** mode until you switch it
-  to block, a confidence threshold you control, and a 120k-site whitelist plus
-  your allowlist that it will never block. See [The AI layer](#the-ai-layer).
-- **Self-learning.** The model learns from your allow/block/teach decisions
-  instantly, and can retrain itself in-process from fresh lists plus all your
-  feedback — on a schedule or on demand. See [Self-learning](#self-learning).
-- **Custom rules.** Block or allow individual domains from the dashboard; an
-  allow rule always wins.
-- **Answer cache** with real TTLs, so repeat lookups are instant and upstream
-  traffic drops.
-- **Live dashboard** — totals, % blocked, most-blocked domains, top clients, a
-  live query log, list toggles, and a protection on/off switch. Responsive, so it
-  works on a phone as well as a desktop.
-- **Protected by a login.** A first-run setup page creates one admin account; the
-  password is stored only as a PBKDF2-HMAC-SHA256 hash, and every API and page
-  sits behind a session cookie. Optional **HTTPS** with one flag. See
-  [Security & login](#security--login).
-- **Tiny & dependency-free.** Pure Go standard library; the DNS engine is
-  implemented from the wire format up. No CGO, no modules to fetch.
+**What you need:** a computer that can stay on (an old laptop is fine), running Ubuntu or
+Debian Linux, and access to your router's settings. You will copy and paste a few commands.
 
-## Why it suits a low-spec headless box
+<p align="center"><img src="docs/install.png" alt="Build, copy 3 files, run install.sh, create your login, reserve its IP in the router, try one device, then set it as DNS in the router" width="860"></p>
 
-| | AdGuard Home | Adless |
-|---|---|---|
-| Binary | ~30 MB | ~8–9 MB |
-| Dependencies | none (Go) | none (Go) |
-| RAM | varies with lists | ~50–110 MB with 490k rules; ~320 MB for a few seconds during an AI retrain |
-| Config | YAML | one small JSON file |
-| UI | full React app | one embedded HTML page |
+**[Open the setup guide](docs/setup-guide.md)** for every step, including how to try it on
+one device first, update it and remove it.
 
-Adless is deliberately smaller in scope (see [Limitations](#limitations)).
+<details>
+<summary><b>For developers: try it in one minute</b></summary>
 
-## Quick start (test it on your PC first)
-
-You need [Go 1.23+](https://go.dev/dl/) and Git. There is nothing else to download.
+You need [Go 1.23+](https://go.dev/dl/) and Git.
 
 ```bash
 git clone https://github.com/Jaiharshan/adless.git
 cd adless
 go build -ldflags "-s -w" -o adless .      # on Windows: -o adless.exe
-```
-
-Port 53 needs admin/root, so test on a high port:
-
-```bash
 ./adless -dns :15353 -http :3000 -data ./data
 ```
 
-Open <http://localhost:3000>, then query it from Linux, macOS or WSL:
+Open <http://localhost:3000>, create a login, then test it:
 
 ```bash
-dig @127.0.0.1 -p 15353 app-measurement.com   # -> 0.0.0.0 (blocked)
-dig @127.0.0.1 -p 15353 example.com           # -> real IP (allowed)
+dig @127.0.0.1 -p 15353 app-measurement.com   # 0.0.0.0 = blocked
+dig @127.0.0.1 -p 15353 example.com           # a real address = allowed
 ```
+</details>
 
-Windows `nslookup` does not work reliably with a custom port. Once Adless runs on
-port 53, plain `nslookup app-measurement.com <server-ip>` is enough.
+## Common questions
 
-Which domains are blocked is up to the enabled lists. The defaults leave a few
-Google ad hosts such as `ad.doubleclick.net` alone; add them under **Custom rules**
-if you want them gone (sponsored search and shopping links may stop working).
+<details>
+<summary><b>Will it slow down my internet?</b></summary>
 
-## Install on a Linux box
+No. Your downloads and videos do not pass through Adless. It only answers the small "where
+is this site?" question at the start, and many of those answers come straight from memory.
+</details>
 
-<p align="center"><img src="docs/install.png" alt="Build, copy 3 files, run install.sh, create your login, reserve its IP in the router, try one device, then set it as DNS in the router" width="860"></p>
+<details>
+<summary><b>What if the Adless computer turns off?</b></summary>
 
-For Ubuntu/Debian. Build for Linux, copy three files over and run the installer:
+If Adless is your only DNS server, websites stop opening until it is back. You can enter a
+second DNS server such as `1.1.1.1` in the router as a backup. The trade-off: devices may
+use the backup at any time, so some ads can get through.
+</details>
 
-```bash
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "-s -w" -o dist/adless-linux-amd64 .
+<details>
+<summary><b>A website or app stopped working. What do I do?</b></summary>
 
-ssh user@laptop 'mkdir -p ~/adless-setup'
-scp dist/adless-linux-amd64 user@laptop:adless-setup/adless
-scp deploy/install.sh deploy/adless.service user@laptop:adless-setup/
-ssh -t user@laptop 'sudo bash ~/adless-setup/install.sh'
-```
+Open the dashboard, find the blocked name in the live query log, and press **safe?**. If you
+are not sure which one it is, turn protection off for a moment to check that Adless is the cause.
+</details>
 
-In Windows PowerShell, set the build options first:
-`$env:GOOS="linux"; $env:GOARCH="amd64"; $env:CGO_ENABLED="0"`
+<details>
+<summary><b>Can Adless see my passwords or messages?</b></summary>
 
-[`deploy/install.sh`](deploy/install.sh) installs Adless as a service under its own
-unprivileged user, frees port 53 from `systemd-resolved` (the machine keeps its own
-internet access), and stops a laptop from sleeping when its lid is closed. A failed
-first install is rolled back. Run it again to upgrade, or with `--uninstall` to
-undo everything except your settings in `/var/lib/adless`.
+No. It only sees website **names**, such as `example.com`. It does not see the pages you
+open, what you type, or your messages.
+</details>
 
-Then:
+<details>
+<summary><b>What information leaves my home?</b></summary>
 
-1. Open `https://<laptop-ip>:3000` **straight away** and create the admin login. The
-   certificate is self-signed, so the browser warns once.
-2. Reserve the laptop's IP address in your router, so it never changes.
-3. Set one device's DNS server to the laptop's IP and try it for a few days, then set
-   it in the router's DHCP settings to cover the whole network. If the router also
-   hands out an IPv6 DNS server, change or turn that off too, or devices will bypass
-   Adless.
+- Names that are not blocked or already saved are looked up at a public DNS server (Quad9
+  first, then Cloudflare or Google). These lookups are not encrypted, so your internet
+  provider can see them too.
+- Adless downloads the blocklists you switched on, and the AI's training lists if you retrain it.
 
-## Build from source
+Nothing is sent to the makers of Adless.
+</details>
 
-Needs Go 1.23+. No network needed (zero dependencies).
+<details>
+<summary><b>Can other people at home see what I visit?</b></summary>
 
-```bash
-go test ./...
-go build -ldflags "-s -w" -o adless .
+Anyone with the dashboard password can see which device asked for which website name. The log
+holds the last 5,000 lookups and is cleared when Adless restarts. Tell the people you live with.
+</details>
 
-# cross-compile from any OS:
-GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "-s -w" -o adless-linux-amd64 .
-GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags "-s -w" -o adless-linux-arm64 .
-```
+<details>
+<summary><b>Does it cost anything?</b></summary>
 
-## Configuration
+No. Adless is free and open source.
+</details>
 
-`adless.json` is created in the data dir on first run:
+<details>
+<summary><b>How is it different from AdGuard Home?</b></summary>
 
-| Key | Meaning |
+The idea is the same, and AdGuard Home has more features. Adless is smaller, and adds an AI
+that learns from your choices. See the [comparison](docs/technical-guide.md#compared-with-adguard-home).
+</details>
+
+## Words explained
+
+| Word | Meaning |
 |---|---|
-| `dns_listen` | DNS bind address, e.g. `:53` or `:5353` |
-| `http_listen` | dashboard address, e.g. `:3000` |
-| `upstreams` | upstream resolvers tried in order (`host:port`) |
-| `block_mode` | `zero` (answer `0.0.0.0`/`::`) or `nxdomain` |
-| `enabled` | master protection switch |
-| `refresh_hours` | how often to re-download lists |
-| `cache_seconds` | TTL cap for the answer cache |
-| `lists` | blocklist sources (`name`, `url`, `enabled`) |
-| `user_block` / `user_allow` | your custom rules |
-| `auth_user` | dashboard admin username (set on first run) |
-| `auth_cred` | PBKDF2-HMAC-SHA256 password **hash** — never the password |
-| `tls_enabled` | serve the dashboard over HTTPS |
-
-Flags override the file for a run: `-data`, `-dns`, `-http`, `-tls`
-(enable HTTPS), `-tls-cert` / `-tls-key` (use your own certificate).
-
-The config file holds the password hash, so it is written `0600` in a `0700`
-data dir.
-
-## Security & login
-
-Adless is meant to run on your LAN, but it no longer trusts the network blindly:
-
-- **First-run setup.** The first time you open the dashboard it asks you to create
-  a single admin account (username + password, 8+ chars). Until then no data is
-  served — every API returns `401`.
-- **Password storage.** Only a **PBKDF2-HMAC-SHA256** hash (210k iterations, random
-  16-byte salt) is stored, compared in constant time. The plaintext is never
-  written anywhere. All standard library — still zero dependencies.
-- **Sessions.** Login issues a random 256-bit token in an **HttpOnly**,
-  **SameSite=Strict** cookie (and **Secure** under HTTPS), with a sliding 7-day
-  expiry. "Sign out" revokes it server-side.
-- **Brute-force protection.** Five wrong passwords from an IP triggers a growing
-  lockout (up to 15 min).
-- **Hardened responses.** A strict **Content-Security-Policy** (`script-src 'self'`
-  — no inline JS), plus `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`
-  and `Referrer-Policy: no-referrer`. State-changing requests are rejected if their
-  `Origin` is cross-site (CSRF defence on top of the SameSite cookie).
-- **Query-log safety.** Attacker-controlled domain names in the log are escaped and
-  stripped of control bytes, and the UI uses no inline event handlers — so a
-  crafted domain can't inject script into your browser.
-- **DNS hardening.** Upstream replies are accepted only if their transaction ID
-  matches the request (anti-spoofing), and the per-packet worker pool is bounded so
-  a flood can't exhaust memory.
-
-### Turn on HTTPS
-
-```bash
-adless -tls                       # self-signed cert, auto-generated into <data>/tls/
-adless -tls-cert cert.pem -tls-key key.pem   # or bring your own
-```
-
-A self-signed cert shows a one-time browser warning (it's valid for `localhost`,
-`adless.local` and the box's LAN IPs). For a trusted cert, pass your own with
-`-tls-cert` / `-tls-key`.
-
-## HTTP API
-
-All `/api/*` below require a valid session cookie (set by setup/login); without
-one they return `401`.
-
-| Method & path | Purpose |
-|---|---|
-| `GET /api/auth/status` | `{configured, authed, secure}` — public |
-| `POST /api/auth/setup` | first-run only: `{user, pass}` creates the admin |
-| `POST /api/auth/login` | `{user, pass}` → session cookie (rate-limited) |
-| `POST /api/auth/logout` | revoke the session |
-| `GET /api/state` | config + stats + filter summary |
-| `GET /api/querylog?n=100` | recent queries, newest first |
-| `POST /api/toggle` | flip protection on/off |
-| `POST /api/rules` | `{action:add\|remove, kind:block\|allow, domain}` |
-| `POST /api/lists` | `{action:toggle, name, enabled}` or `{action:refresh}` |
-
-## Inside the code
-
-- **`dns.go`** — parses the DNS header + question, decides block/forward, relays
-  upstream traffic byte-for-byte (so forwarding is correct without a full record
-  implementation), synthesizes blocked answers with a name-compression pointer,
-  and caches by real TTL (`minTTL` walks the answer section).
-- **`filter.go`** — parses hosts + Adblock lists into a suffix set; a lookup walks
-  a domain's parents so one rule covers all subdomains; allow overrides block.
-- **`stats.go`** — a bounded ring buffer of recent queries + running totals, so
-  memory stays flat on a small machine.
-- **`web.go` / `web/index.html`** — JSON API + one embedded dashboard page.
-
-## The AI layer
-
-The blocklists catch *known* bad domains. The AI catches the *unknown* ones —
-freshly-registered ad, tracker, phishing and malware domains that no list has
-added yet — by learning what such names look like.
-
-### How it scores a name
-- **Model:** logistic regression over two kinds of features, all computed from the
-  domain string itself: **lexical** signals (length, digit ratio, entropy, label
-  structure, digit/letter mixing…) and **hashed character n-grams** (3–5 chars).
-  No network, no lookups — pure string math.
-- **Training data (free, from what you already run):** positives are the HaGeZi
-  blocklist domains; negatives are the Tranco top-sites list. The model generalizes
-  their patterns to score domains it has never seen.
-- **Footprint:** the model is a ~512 KB weight file compiled into the binary.
-  Scoring a domain is one hashed dot product — microseconds, a few KB of RAM.
-- **Honest metrics (held-out test set):** AUC ≈ 0.88. At the default 0.99
-  confidence: precision ≈ 0.98, recall ≈ 0.41, false-positive rate ≈ 0.9%. The
-  dashboard shows these live for whatever threshold you pick.
-
-### Why it's safe to run
-A DNS filter must almost never be wrong, so three guards apply before the AI can
-act, and it only ever looks at domains **not already on a list**:
-1. Your **allowlist** always wins.
-2. A **120k top-sites whitelist** is never AI-blocked.
-3. Default mode is **flag-only** — suspicious domains are logged and counted but
-   still resolve. Flip to **block** on the dashboard when you trust it, and tune
-   the confidence slider (higher = fewer mistakes, catches less).
-
-### Self-learning
-The model doesn't stay frozen — it learns from how *you* use it, in two ways:
-
-<p align="center"><img src="docs/learning.png" alt="Flow chart: corrections adjust the live model instantly, and a full retrain combines them with fresh HaGeZi and Tranco data" width="820"></p>
-
-- **Online (instant).** Every time you **block** or **allow** a domain, or click
-  **safe?** / **bad?** on a row in the query log, the live model is nudged toward
-  your decision on the spot — the correction takes effect on the very next query,
-  with no restart. A "safe" correction can't be blocked again; a "bad" one is
-  caught even after you remove the rule, because the *model* learned it. Every
-  decision is appended to `<data>/ai/feedback.jsonl`.
-- **Scheduled retrain (thorough).** Turn on **Auto-retrain** (and pick an interval)
-  or hit **Retrain now**, and the server rebuilds the whole model in-process from
-  the latest HaGeZi lists **plus every correction you've ever made**, then swaps it
-  in live. On a low-spec box a retrain is a ~20 MB download and a few seconds of
-  CPU (seconds only, if the datasets are already cached in `<data>/ai/data/raw`).
-  Auto-retrain is **off by default** — online learning alone keeps the model fresh
-  for most setups.
-
-Online learning is gentle and best-effort; the scheduled retrain is what
-re-grounds the whole model from the full dataset, so your feedback compounds over
-time instead of drifting.
-
-### Retraining (from the command line)
-Everything is reproducible and every download is logged to [`ai/DOWNLOADS.md`](ai/DOWNLOADS.md):
-
-```bash
-go run ./cmd/trainer            # downloads data, trains, evaluates, writes ai/models/
-go build -ldflags "-s -w" -o adless .   # rebuild to embed the new model
-```
-
-Inspect the model by hand:
-
-```bash
-go run ./cmd/score paypal.com login-verify-paypal-secure.ru claim-free-prize.top
-```
-
-At runtime the server prefers an updated model in `<data>/ai/model.bin` (+
-`benign.txt`, `model.meta.json`) and falls back to the embedded one, so you can
-drop in a retrained model on the laptop without rebuilding.
-
-### Project layout
-```
-adless/
-  *.go              DNS server, filter, cache, stats, web, classifier
-  ai/               AI package: features, model, online learning, train pipeline
-    data/raw/       downloaded datasets (git-ignored; regenerable)
-    models/         model.bin, benign.txt, model.meta.json (embedded default)
-    DOWNLOADS.md    ledger of every fetched dataset (URL, size, SHA-256)
-  classifier.go     scoring, policy, online learning, feedback, retrain
-  cmd/trainer/      builds and evaluates the model (CLI front end for ai.Train)
-  cmd/score/        prints a domain's score
-  <data>/ai/        runtime: learned model, feedback.jsonl, retrained artifacts
-  web/index.html    dashboard
-  deploy/           installer and systemd unit
-  docs/             images; docs/src holds the pages they are made from
-```
-
-## How lookups stay fast
-
-- **Upstreams back each other up.** If one is silent for 300 ms, the next is asked
-  too and the first good answer wins. Silent servers move to the back of the queue
-  and are retried now and then, so a resolver your network blocks costs almost nothing.
-- **Large answers** that do not fit in UDP are fetched over TCP.
-- **Bounded cache:** at most 20,000 answers or 16 MB, with TTLs that count down.
-  "No such name" answers are cached too, for up to 15 minutes.
-
-Measured on an i3-7020U laptop over a LAN with 490k rules: ~106,000–123,000 blocked
-answers per second, cached answers typically under 1 ms, and new lookups about as
-fast as asking the upstream directly.
-
-## Limitations (honest scope vs AdGuard Home)
-
-- No DNS-over-HTTPS/TLS/QUIC **server** (upstreams are plain UDP). Fine on a LAN.
-  The *dashboard* can run over HTTPS; DNS itself is plain UDP/TCP.
-- No per-client rules, schedules, DHCP server, or "safe search" rewriting.
-- Single admin account (no multi-user roles). DNS and dashboard only
-  answer the local network (private addresses and the machine's own subnets), but DNS
-  has no login: any device on that network can use it.
-- Blocklist parsing covers hosts + `||domain^`; cosmetic/regex rules are ignored
-  (a DNS filter can't apply them).
-
-## Branding
-
-The logo is [`logo.svg`](logo.svg). The social-preview card is
-[`docs/og-image.png`](docs/og-image.png), made from [`docs/og-card.html`](docs/og-card.html).
-The banner and flow charts are made from the pages in [`docs/src`](docs/src).
-
-- **GitHub:** upload `docs/og-image.png` under **Settings → General → Social
-  preview**.
-- **A public site** (if you ever host the dashboard), add to `<head>`:
-  ```html
-  <meta property="og:title" content="Adless">
-  <meta property="og:description" content="Self-hosted DNS ad, tracker & threat blocker with an on-device AI that learns.">
-  <meta property="og:image" content="https://your-domain/og-image.png">
-  <meta name="twitter:card" content="summary_large_image">
-  ```
+| **DNS** | The phone book of the internet. Turns a name like `example.com` into an address |
+| **IP address** | The number that identifies a device or website, such as `192.168.1.50` |
+| **Domain** | The name of a website, such as `example.com` |
+| **Query / lookup** | One question to the phone book: "where is this site?" |
+| **Blocklist** | A list of known bad names, kept up to date by volunteers |
+| **Tracker** | A hidden service that records what you do across websites and apps |
+| **Upstream** | The public DNS server Adless asks when it needs a real answer |
+| **Cache** | Short-term memory for recent answers, so they are instant next time |
+| **Router** | The box that connects your home to the internet |
+| **Self-hosted** | It runs on your own computer, not on a company's |
 
 ## Credits
 
