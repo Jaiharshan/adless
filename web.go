@@ -51,6 +51,10 @@ func NewWeb(cfg *Config, f *Filter, s *Stats, srv *Server, auth *Auth, secure bo
 }
 
 func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
+	if !lan.allowsHostPort(r.RemoteAddr) {
+		http.Error(rw, "local network only", http.StatusForbidden)
+		return
+	}
 	h := rw.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")

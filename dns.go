@@ -280,6 +280,9 @@ func (s *Server) ListenUDP(addr string) (*net.UDPConn, error) {
 			if err != nil {
 				return
 			}
+			if !lan.allows(caddr.AddrPort().Addr()) {
+				continue // not from the local network
+			}
 			req := make([]byte, n)
 			copy(req, buf[:n])
 			handle := func(req []byte, caddr *net.UDPAddr) {
@@ -312,6 +315,10 @@ func (s *Server) ListenTCP(addr string) (net.Listener, error) {
 			conn, err := ln.Accept()
 			if err != nil {
 				return
+			}
+			if !lan.allowsHostPort(conn.RemoteAddr().String()) {
+				conn.Close()
+				continue
 			}
 			go s.serveTCP(conn)
 		}

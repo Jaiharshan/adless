@@ -95,36 +95,30 @@ if you want them gone (sponsored search and shopping links may stop working).
 
 ## Deploy on the headless Linux laptop
 
-1. Copy the right binary over (most laptops are `amd64`):
+For Ubuntu/Debian. Copy three files over and run the installer:
 
-   ```bash
-   scp dist/adless-linux-amd64 user@laptop:/usr/local/bin/adless
-   ssh user@laptop 'chmod +x /usr/local/bin/adless'
-   ```
+```bash
+ssh user@laptop 'mkdir -p ~/adless-setup'
+scp dist/adless-linux-amd64 user@laptop:adless-setup/adless
+scp deploy/install.sh deploy/adless.service user@laptop:adless-setup/
+ssh -t user@laptop 'sudo bash ~/adless-setup/install.sh'
+```
 
-2. Let it bind the privileged DNS port 53 **without running as root**:
+[`deploy/install.sh`](deploy/install.sh) installs Adless as a service under its own
+unprivileged user, frees port 53 from `systemd-resolved` (the machine keeps its own
+internet access), and stops a laptop from sleeping when its lid is closed. A failed
+first install is rolled back. Run it again to upgrade, or with `--uninstall` to
+undo everything except your settings in `/var/lib/adless`.
 
-   ```bash
-   sudo setcap 'cap_net_bind_service=+ep' /usr/local/bin/adless
-   ```
+Then:
 
-   On many Linux distros `systemd-resolved` already holds port 53. Free it:
-   `sudo systemctl disable --now systemd-resolved` (then set `/etc/resolv.conf`
-   to a real upstream like `nameserver 1.1.1.1` for the host itself), **or** keep
-   Adless on `:5353` and point devices there if they allow a custom port.
-
-3. Install it as a service — see [`deploy/adless.service`](deploy/adless.service):
-
-   ```bash
-   sudo useradd -r -s /usr/sbin/nologin adless || true
-   sudo mkdir -p /var/lib/adless && sudo chown adless /var/lib/adless
-   sudo cp deploy/adless.service /etc/systemd/system/
-   sudo systemctl daemon-reload && sudo systemctl enable --now adless
-   ```
-
-4. **Point your devices at it.** On your router's DHCP settings (best — covers the
-   whole network) or per device, set the DNS server to the laptop's LAN IP.
-   Dashboard: `http://<laptop-ip>:3000`.
+1. Open `https://<laptop-ip>:3000` **straight away** and create the admin login. The
+   certificate is self-signed, so the browser warns once.
+2. Reserve the laptop's IP address in your router, so it never changes.
+3. Set one device's DNS server to the laptop's IP and try it for a few days, then set
+   it in the router's DHCP settings to cover the whole network. If the router also
+   hands out an IPv6 DNS server, change or turn that off too, or devices will bypass
+   Adless.
 
 ## Build from source
 
@@ -332,8 +326,9 @@ fast as asking the upstream directly.
 - No DNS-over-HTTPS/TLS/QUIC **server** (upstreams are plain UDP). Fine on a LAN.
   The *dashboard* can run over HTTPS; DNS itself is plain UDP/TCP.
 - No per-client rules, schedules, DHCP server, or "safe search" rewriting.
-- Single admin account (no multi-user roles). The DNS listener itself is open to
-  anyone who can reach it — keep it on your LAN.
+- Single admin account (no multi-user roles). DNS and dashboard only
+  answer the local network (private addresses and the machine's own subnets), but DNS
+  has no login: any device on that network can use it.
 - Blocklist parsing covers hosts + `||domain^`; cosmetic/regex rules are ignored
   (a DNS filter can't apply them).
 
