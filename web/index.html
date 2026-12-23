@@ -156,6 +156,17 @@
 
   @media(max-width:860px){ .grid2{grid-template-columns:1fr;gap:0} } /* panels already carry a bottom margin */
   @media(max-width:620px){ .aigrid{grid-template-columns:1fr} .brand{font-size:23px} .status{padding:6px 10px 6px 14px} .wrap{padding-top:18px} .panel{padding:18px} }
+  /* phones: each log entry becomes two lines, with the result always in view */
+  @media(max-width:620px){
+    .logwrap{margin:0;overflow:visible} table{display:block;min-width:0} thead{display:none} tbody{display:block}
+    #log tr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:3px 10px;align-items:center;padding:10px 0;border-top:1px solid rgba(255,255,255,.05)}
+    #log tr:first-child{border-top:none}
+    #log td{padding:0;border:none;font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+    #log td:nth-child(2){grid-area:1/1/2/4;max-width:none;white-space:normal;font-size:13px;color:var(--text)}
+    #log td:nth-child(5){grid-area:1/4/2/5}
+    #log td:nth-child(1){grid-area:2/1;white-space:nowrap} #log td:nth-child(3){grid-area:2/2} #log td:nth-child(4){grid-area:2/3/3/5}
+    #log .teach{padding:5px 9px}
+  }
   @media(max-width:420px){ .cards{grid-template-columns:1fr 1fr} }
 </style>
 </head>
