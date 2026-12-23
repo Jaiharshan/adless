@@ -14,7 +14,17 @@
   <img alt="Dependencies: 0" src="https://img.shields.io/badge/dependencies-0-19e3c2.svg">
 </p>
 
-<p align="center"><img src="docs/og-image.png" alt="Adless — DNS ad, tracker and threat blocker with an on-device AI" width="820"></p>
+<p align="center"><img src="docs/hero.png" alt="Adless dashboard on a computer and a phone" width="100%"></p>
+
+<p align="center">
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#quick-start-test-it-on-your-pc-first">Quick start</a> ·
+  <a href="#install-on-a-linux-box">Install</a> ·
+  <a href="#the-ai-layer">The AI</a> ·
+  <a href="#security--login">Security</a> ·
+  <a href="#credits">Credits</a>
+</p>
 
 A small, self-hosted **DNS ad &amp; tracker blocker** with a web dashboard — an
 original, lightweight take on AdGuard Home, built for a **headless, low-spec
@@ -22,16 +32,73 @@ machine**. It is **not** a copy of AdGuard Home's code: it's a clean, independen
 implementation of the same idea — a filtering DNS resolver plus a dashboard — with
 an on-device learning classifier on top.
 
-![dashboard](docs/dashboard.png)
+## How it works
+
+Every app and website first asks a DNS server "where is this site?". Adless becomes
+that server for your home. It answers normally for real sites, and gives a dead end for
+ads, trackers and malware, so they never load. Nothing is installed on your devices.
+
+<p align="center"><img src="docs/network.png" alt="Phones, computers and TVs ask Adless. Ads, trackers and malware get 0.0.0.0. Normal websites are looked up at an upstream DNS server." width="900"></p>
+
+### What happens to every lookup
+
+<p align="center"><img src="docs/query-flow.png" alt="Flow chart: allow list, then blocklists, then the top-120,000 check, then the AI, then the cache, then an upstream DNS server" width="820"></p>
+
+With protection paused, a lookup goes straight to the cache step.
+
+### When an upstream DNS server is slow
+
+Adless does not sit and wait. If the first server is silent for 300 ms, it asks the next
+one too, and the first good answer wins.
+
+```mermaid
+sequenceDiagram
+    participant D as Your device
+    participant A as Adless
+    participant U1 as Upstream 1
+    participant U2 as Upstream 2
+    D->>A: Where is example.com?
+    A->>U1: Ask
+    Note over A,U1: Silent for 300 ms
+    A->>U2: Ask as well
+    U2-->>A: Answer
+    A-->>D: Answer, also saved in the cache
+    Note over A,U1: Upstream 1 moves to the back of the queue
+```
+
+## Screenshots
+
+Taken from a test copy with made-up traffic.
+
+![Dashboard with totals, most blocked domains, top clients and the live query log](docs/dashboard.png)
+
+**Live query log.** See each lookup and why it was blocked. Use **safe?** and **bad?** to correct the AI.
+
+![Live query log](docs/query-log.png)
+
+**AI controls.** Choose flag or block, set how sure it must be, and see its measured accuracy.
+
+![AI threat detection panel](docs/ai-panel.png)
+
+<table>
+  <tr>
+    <th>One switch per blocklist</th>
+    <th>Works on a phone</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/blocklists.png" alt="Blocklist switches" width="480"></td>
+    <td align="center"><img src="docs/phone.png" alt="Dashboard on a phone" width="290"></td>
+  </tr>
+</table>
 
 ## What it does
 
 - **Filters DNS for your whole network.** Point a device (or your router) at this
   machine's IP as its DNS server; ads, trackers and malware domains are answered
   with `0.0.0.0` (or NXDOMAIN) instead of the real address.
-- **Blocklists with a switch for each.** Ships with the full **HaGeZi** catalog
-  (32 lists) grouped into Core protection, Security, Annoyances, Content control
-  and per-vendor Device trackers — plus AdGuard/AdAway/StevenBlack. Every list is
+- **Blocklists with a switch for each.** Knows 32 lists: 29 from **HaGeZi**, grouped
+  into Core protection, Security, Annoyances, Content control and per-vendor Device
+  trackers, plus one each from AdGuard, AdAway and StevenBlack. Every list is
   an independent toggle on the dashboard, with a one-line description and a hint
   on when to turn it off, so if blocking one breaks a service you flip just that
   switch. Enabling a list downloads it on the spot. Defaults on: HaGeZi Multi PRO,
@@ -71,12 +138,20 @@ an on-device learning classifier on top.
 
 Adless is deliberately smaller in scope (see [Limitations](#limitations)).
 
-## Quick start (test it on this PC first)
+## Quick start (test it on your PC first)
+
+You need [Go 1.23+](https://go.dev/dl/) and Git. There is nothing else to download.
+
+```bash
+git clone https://github.com/Jaiharshan/adless.git
+cd adless
+go build -ldflags "-s -w" -o adless .      # on Windows: -o adless.exe
+```
 
 Port 53 needs admin/root, so test on a high port:
 
-```powershell
-.\dist\adless-windows-amd64.exe -dns :15353 -http :3000 -data .\data
+```bash
+./adless -dns :15353 -http :3000 -data ./data
 ```
 
 Open <http://localhost:3000>, then query it from Linux, macOS or WSL:
@@ -93,16 +168,31 @@ Which domains are blocked is up to the enabled lists. The defaults leave a few
 Google ad hosts such as `ad.doubleclick.net` alone; add them under **Custom rules**
 if you want them gone (sponsored search and shopping links may stop working).
 
-## Deploy on the headless Linux laptop
+## Install on a Linux box
 
-For Ubuntu/Debian. Copy three files over and run the installer:
+```mermaid
+flowchart LR
+    A[Build the program] --> B[Copy 3 files<br>to the box]
+    B --> C[Run install.sh]
+    C --> D[Create your login]
+    D --> E[Fix the box's IP<br>in the router]
+    E --> F[Try it on<br>one device]
+    F --> G[Set it as DNS<br>in the router]
+```
+
+For Ubuntu/Debian. Build for Linux, copy three files over and run the installer:
 
 ```bash
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "-s -w" -o dist/adless-linux-amd64 .
+
 ssh user@laptop 'mkdir -p ~/adless-setup'
 scp dist/adless-linux-amd64 user@laptop:adless-setup/adless
 scp deploy/install.sh deploy/adless.service user@laptop:adless-setup/
 ssh -t user@laptop 'sudo bash ~/adless-setup/install.sh'
 ```
+
+In Windows PowerShell, set the build options first:
+`$env:GOOS="linux"; $env:GOARCH="amd64"; $env:CGO_ENABLED="0"`
 
 [`deploy/install.sh`](deploy/install.sh) installs Adless as a service under its own
 unprivileged user, frees port 53 from `systemd-resolved` (the machine keeps its own
@@ -212,7 +302,7 @@ one they return `401`.
 | `POST /api/rules` | `{action:add\|remove, kind:block\|allow, domain}` |
 | `POST /api/lists` | `{action:toggle, name, enabled}` or `{action:refresh}` |
 
-## How it works (internals)
+## Inside the code
 
 - **`dns.go`** — parses the DNS header + question, decides block/forward, relays
   upstream traffic byte-for-byte (so forwarding is correct without a full record
@@ -230,7 +320,7 @@ The blocklists catch *known* bad domains. The AI catches the *unknown* ones —
 freshly-registered ad, tracker, phishing and malware domains that no list has
 added yet — by learning what such names look like.
 
-### How it works
+### How it scores a name
 - **Model:** logistic regression over two kinds of features, all computed from the
   domain string itself: **lexical** signals (length, digit ratio, entropy, label
   structure, digit/letter mixing…) and **hashed character n-grams** (3–5 chars).
@@ -255,6 +345,8 @@ act, and it only ever looks at domains **not already on a list**:
 
 ### Self-learning
 The model doesn't stay frozen — it learns from how *you* use it, in two ways:
+
+<p align="center"><img src="docs/learning.png" alt="Flow chart: corrections adjust the live model instantly, and a full retrain combines them with fresh HaGeZi and Tranco data" width="820"></p>
 
 - **Online (instant).** Every time you **block** or **allow** a domain, or click
   **safe?** / **bad?** on a row in the query log, the live model is nudged toward
@@ -305,7 +397,8 @@ adless/
   cmd/score/        prints a domain's score
   <data>/ai/        runtime: learned model, feedback.jsonl, retrained artifacts
   web/index.html    dashboard
-  deploy/           systemd unit
+  deploy/           installer and systemd unit
+  docs/             images; docs/src holds the pages they are made from
 ```
 
 ## How lookups stay fast
@@ -334,9 +427,9 @@ fast as asking the upstream directly.
 
 ## Branding
 
-The logo is [`logo.svg`](logo.svg); the social-preview card is
-[`docs/og-image.png`](docs/og-image.png) (1200×630), regenerable from
-[`docs/og-card.html`](docs/og-card.html).
+The logo is [`logo.svg`](logo.svg). The social-preview card is
+[`docs/og-image.png`](docs/og-image.png), made from [`docs/og-card.html`](docs/og-card.html).
+The banner and flow charts are made from the pages in [`docs/src`](docs/src).
 
 - **GitHub:** upload `docs/og-image.png` under **Settings → General → Social
   preview**.
@@ -348,9 +441,35 @@ The logo is [`logo.svg`](logo.svg); the social-preview card is
   <meta name="twitter:card" content="summary_large_image">
   ```
 
+## Credits
+
+The code in Adless is our own and uses only Go's standard library, but it depends on the
+work of these projects. Thank you to everyone who maintains them.
+
+| Project | How Adless uses it | Their license |
+|---|---|---|
+| [hagezi/dns-blocklists](https://github.com/hagezi/dns-blocklists) | 29 of the 32 blocklists, including the 3 that are on by default. Also the "bad" examples the AI learns from | GPL-3.0 |
+| [AdguardTeam/AdGuardSDNSFilter](https://github.com/AdguardTeam/AdGuardSDNSFilter), through [HostlistsRegistry](https://github.com/AdguardTeam/HostlistsRegistry) | Optional blocklist "AdGuard DNS filter" | GPL-3.0 |
+| [AdAway/adaway.github.io](https://github.com/AdAway/adaway.github.io) | Optional blocklist "AdAway hosts" | CC BY 3.0 |
+| [StevenBlack/hosts](https://github.com/StevenBlack/hosts) | Optional blocklist "StevenBlack unified" | MIT |
+| [Tranco](https://tranco-list.eu) ([DistriNet/tranco-list](https://github.com/DistriNet/tranco-list)) | The "good" examples the AI learns from, and the 120,000 popular sites it never blocks | see their site |
+| [AdguardTeam/AdGuardHome](https://github.com/AdguardTeam/AdGuardHome) | The idea that inspired Adless. None of its code is used | GPL-3.0 |
+| [Go](https://github.com/golang/go) | The language and standard library | BSD-3-Clause |
+
+- **Blocklists are not in this repo.** Adless downloads the ones you switch on straight
+  from their makers, and each list stays under its own license.
+- **What is in this repo:** the trained model (`ai/models/model.bin`), which was made from
+  HaGeZi and Tranco data, and `ai/models/benign.txt`, which is taken from the Tranco list.
+- Tranco is described in: V. Le Pochat, T. Van Goethem, S. Tajalizadehkhoob, M. Korczyński
+  and W. Joosen, "Tranco: A Research-Oriented Top Sites Ranking Hardened Against
+  Manipulation", NDSS 2019.
+- Default upstream DNS servers: [Quad9](https://quad9.net),
+  [Cloudflare](https://one.one.one.one) and [Google Public DNS](https://developers.google.com/speed/public-dns).
+
 ## License
 
-Released under the [MIT License](LICENSE) — free to use, modify and distribute.
+The Adless code is released under the [MIT License](LICENSE) — free to use, modify and
+distribute. Data from other projects keeps its own terms, see [Credits](#credits).
 
 ## Legal
 
