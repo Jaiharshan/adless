@@ -474,12 +474,7 @@ func clamp(v, lo, hi float64) float64 {
 
 // ClearCache drops every cached answer, used after a rule or list change so the
 // new rules take effect immediately.
-func (s *Server) ClearCache() {
-	s.cache.Range(func(k, _ any) bool {
-		s.cache.Delete(k)
-		return true
-	})
-}
+func (s *Server) ClearCache() { s.cache.clear() }
 
 func init() {
 	// Guard against an accidental trailing space breaking the embed path.

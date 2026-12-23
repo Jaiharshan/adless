@@ -4,7 +4,6 @@ import (
 	"net"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -17,21 +16,15 @@ type Server struct {
 	stats  *Stats
 	AI     *Classifier // optional; nil disables the AI layer
 
-	cache sync.Map // "name|qtype" -> cacheItem
-	dial  net.Dialer
-	sem   chan struct{} // caps concurrent query goroutines
-}
-
-type cacheItem struct {
-	msg    []byte
-	expiry time.Time
+	cache  answerCache
+	health upstreamHealth
+	sem    chan struct{} // caps concurrent query goroutines
 }
 
 func NewServer(cfg *Config, f *Filter, s *Stats) *Server {
 	return &Server{
 		cfg: cfg, filter: f, stats: s,
-		dial: net.Dialer{Timeout: 3 * time.Second},
-		sem:  make(chan struct{}, 2048), // bound concurrent goroutines under a flood
+		sem: make(chan struct{}, 2048), // bound concurrent goroutines under a flood
 	}
 }
 
@@ -128,16 +121,16 @@ func buildBlocked(req []byte, qtype uint16, qend int, mode string) []byte {
 	out := make([]byte, 0, qend+32)
 	out = append(out, req[0], req[1]) // ID
 	out = putBE16(out, respFlags)
-	out = putBE16(out, 1)       // QDCOUNT
-	out = putBE16(out, ancount) // ANCOUNT
-	out = putBE16(out, 0)       // NSCOUNT
-	out = putBE16(out, 0)       // ARCOUNT
+	out = putBE16(out, 1)              // QDCOUNT
+	out = putBE16(out, ancount)        // ANCOUNT
+	out = putBE16(out, 0)              // NSCOUNT
+	out = putBE16(out, 0)              // ARCOUNT
 	out = append(out, req[12:qend]...) // echo the question
 
 	if ancount == 1 {
 		out = append(out, 0xC0, 0x0C) // pointer to the question name
 		out = putBE16(out, qtype)
-		out = putBE16(out, 1)  // class IN
+		out = putBE16(out, 1)          // class IN
 		out = append(out, 0, 0, 0, 10) // TTL 10s
 		out = putBE16(out, uint16(len(rdata)))
 		out = append(out, rdata...)
@@ -145,29 +138,36 @@ func buildBlocked(req []byte, qtype uint16, qend int, mode string) []byte {
 	return out
 }
 
-func simpleError(req []byte, rcode uint16) []byte {
+// simpleError answers with just a response code. qend is the end of the question
+// to echo, or 0 when the question could not be read.
+func simpleError(req []byte, qend int, rcode uint16) []byte {
 	if len(req) < 12 {
 		return nil
 	}
-	out := make([]byte, 12)
-	copy(out, req[:12])
-	flags := uint16(0x8000) | (be16(req, 2) & 0x0100) | 0x0080 | (rcode & 0x0F)
-	out[2] = byte(flags >> 8)
-	out[3] = byte(flags)
-	// keep QDCOUNT, zero the rest
-	out[6], out[7], out[8], out[9], out[10], out[11] = 0, 0, 0, 0, 0, 0
-	out = append(out, req[12:]...)
+	out := make([]byte, 12, 12+len(req))
+	copy(out, req[:4])
+	flags := uint16(0x8000) | (be16(req, 2) & 0x7900) | 0x0080 | (rcode & 0x0F)
+	out[2], out[3] = byte(flags>>8), byte(flags)
+	if qend > 12 {
+		out[5] = 1
+		out = append(out, req[12:qend]...)
+	}
 	return out
 }
 
 // ---- query handling ------------------------------------------------------
 
-// Handle processes one raw query and returns the raw response to send back.
-func (s *Server) Handle(req []byte, client string) []byte {
+// Handle processes one raw UDP query and returns the raw response to send back.
+func (s *Server) Handle(req []byte, client string) []byte { return s.handle(req, client, false) }
+
+func (s *Server) handle(req []byte, client string, tcp bool) []byte {
+	if len(req) < 12 || req[2]&0x80 != 0 {
+		return nil // too short, or itself a response: answering could start a loop
+	}
 	start := time.Now()
 	name, qtype, qend, ok := parseQuestion(req)
 	if !ok {
-		return simpleError(req, 1) // FORMERR
+		return simpleError(req, 0, 1) // FORMERR
 	}
 
 	s.cfg.mu.RLock()
@@ -195,25 +195,26 @@ func (s *Server) Handle(req []byte, client string) []byte {
 		}
 	}
 
-	key := name + "|" + strconv.Itoa(int(qtype))
-	if v, hit := s.cache.Load(key); hit {
-		if it := v.(cacheItem); time.Now().Before(it.expiry) {
-			resp := make([]byte, len(it.msg))
-			copy(resp, it.msg)
-			resp[0], resp[1] = req[0], req[1] // match the client's query ID
-			s.log(LogEntry{Domain: name, Type: qtypeName(qtype), Client: client, Cached: true, Flagged: aiFlag, Score: aiScore}, start)
-			return resp
+	size, edns, do := clientEDNS(req)
+	key := cacheKey(req, name, qend, edns, do)
+	resp := s.cache.get(key)
+	cached := resp != nil
+	if !cached {
+		if resp = s.forward(req, qend, tcp); resp != nil {
+			s.store(key, resp)
 		}
-		s.cache.Delete(key)
 	}
-
-	resp := s.forward(req)
+	s.log(LogEntry{Domain: name, Type: qtypeName(qtype), Client: client, Cached: cached, Flagged: aiFlag, Score: aiScore}, start)
 	if resp == nil {
-		s.log(LogEntry{Domain: name, Type: qtypeName(qtype), Client: client, Flagged: aiFlag, Score: aiScore}, start)
-		return simpleError(req, 2) // SERVFAIL
+		return simpleError(req, qend, 2) // SERVFAIL
 	}
-	s.store(key, resp)
-	s.log(LogEntry{Domain: name, Type: qtypeName(qtype), Client: client, Flagged: aiFlag, Score: aiScore}, start)
+	resp[0], resp[1] = req[0], req[1] // match the client's query ID
+	if be16(resp, 4) == 1 && len(resp) >= qend {
+		copy(resp[12:qend], req[12:qend]) // and its exact spelling of the name
+		if !tcp && len(resp) > size {
+			return truncateReply(resp, qend)
+		}
+	}
 	return resp
 }
 
@@ -224,34 +225,6 @@ func (s *Server) log(e LogEntry, start time.Time) {
 }
 
 func round2(f float64) float64 { return float64(int64(f*100+0.5)) / 100 }
-
-func (s *Server) forward(req []byte) []byte {
-	s.cfg.mu.RLock()
-	ups := append([]string(nil), s.cfg.Upstreams...)
-	s.cfg.mu.RUnlock()
-	for _, up := range ups {
-		conn, err := s.dial.Dial("udp", up)
-		if err != nil {
-			continue
-		}
-		_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
-		if _, err = conn.Write(req); err != nil {
-			conn.Close()
-			continue
-		}
-		buf := make([]byte, 65535)
-		n, err := conn.Read(buf)
-		conn.Close()
-		if err != nil || n < 12 {
-			continue
-		}
-		if be16(buf, 0) != be16(req, 0) { // reply must match our transaction ID
-			continue
-		}
-		return buf[:n]
-	}
-	return nil
-}
 
 func (s *Server) store(key string, resp []byte) {
 	ttl := minTTL(resp)
@@ -267,50 +240,7 @@ func (s *Server) store(key string, resp []byte) {
 	if ttl > max {
 		ttl = max
 	}
-	cp := make([]byte, len(resp))
-	copy(cp, resp)
-	s.cache.Store(key, cacheItem{msg: cp, expiry: time.Now().Add(time.Duration(ttl) * time.Second)})
-}
-
-// minTTL walks the answer section and returns the smallest TTL, or 0 if the
-// message has no answers or cannot be parsed.
-func minTTL(msg []byte) int {
-	if len(msg) < 12 {
-		return 0
-	}
-	qd := int(be16(msg, 4))
-	an := int(be16(msg, 6))
-	if an == 0 {
-		return 0
-	}
-	off := 12
-	for i := 0; i < qd; i++ {
-		off = skipName(msg, off)
-		if off < 0 || off+4 > len(msg) {
-			return 0
-		}
-		off += 4
-	}
-	min := -1
-	for i := 0; i < an; i++ {
-		off = skipName(msg, off)
-		if off < 0 || off+10 > len(msg) {
-			return 0
-		}
-		ttl := int(be16(msg, off+4))<<16 | int(be16(msg, off+6))
-		rdlen := int(be16(msg, off+8))
-		off += 10 + rdlen
-		if off > len(msg) {
-			return 0
-		}
-		if min < 0 || ttl < min {
-			min = ttl
-		}
-	}
-	if min < 0 {
-		return 0
-	}
-	return min
+	s.cache.put(key, resp, time.Duration(ttl)*time.Second)
 }
 
 func skipName(msg []byte, off int) int {
@@ -405,7 +335,7 @@ func (s *Server) serveTCP(conn net.Conn) {
 		return
 	}
 	host, _, _ := net.SplitHostPort(conn.RemoteAddr().String())
-	resp := s.Handle(req, host)
+	resp := s.handle(req, host, true)
 	if resp == nil {
 		return
 	}

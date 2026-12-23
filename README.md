@@ -63,9 +63,9 @@ an on-device learning classifier on top.
 
 | | AdGuard Home | Adless |
 |---|---|---|
-| Binary | ~30 MB | ~5.6 MB |
+| Binary | ~30 MB | ~8–9 MB |
 | Dependencies | none (Go) | none (Go) |
-| Idle RAM | ~40–80 MB | ~10–20 MB |
+| RAM | varies with lists | ~50–110 MB with 490k rules; ~320 MB for a few seconds during an AI retrain |
 | Config | YAML | one small JSON file |
 | UI | full React app | one embedded HTML page |
 
@@ -79,12 +79,19 @@ Port 53 needs admin/root, so test on a high port:
 .\dist\adless-windows-amd64.exe -dns :15353 -http :3000 -data .\data
 ```
 
-Open <http://localhost:3000>, then query it:
+Open <http://localhost:3000>, then query it from Linux, macOS or WSL:
 
-```powershell
-nslookup -port=15353 ad.doubleclick.net 127.0.0.1   # -> 0.0.0.0 (blocked)
-nslookup -port=15353 example.com 127.0.0.1           # -> real IP (allowed)
+```bash
+dig @127.0.0.1 -p 15353 app-measurement.com   # -> 0.0.0.0 (blocked)
+dig @127.0.0.1 -p 15353 example.com           # -> real IP (allowed)
 ```
+
+Windows `nslookup` does not work reliably with a custom port. Once Adless runs on
+port 53, plain `nslookup app-measurement.com <server-ip>` is enough.
+
+Which domains are blocked is up to the enabled lists. The defaults leave a few
+Google ad hosts such as `ad.doubleclick.net` alone; add them under **Custom rules**
+if you want them gone (sponsored search and shopping links may stop working).
 
 ## Deploy on the headless Linux laptop
 
@@ -306,6 +313,19 @@ adless/
   web/index.html    dashboard
   deploy/           systemd unit
 ```
+
+## How lookups stay fast
+
+- **Upstreams back each other up.** If one is silent for 300 ms, the next is asked
+  too and the first good answer wins. Silent servers move to the back of the queue
+  and are retried now and then, so a resolver your network blocks costs almost nothing.
+- **Large answers** that do not fit in UDP are fetched over TCP.
+- **Bounded cache:** at most 20,000 answers or 16 MB, with TTLs that count down.
+  "No such name" answers are cached too, for up to 15 minutes.
+
+Measured on an i3-7020U laptop over a LAN with 490k rules: ~106,000–123,000 blocked
+answers per second, cached answers typically under 1 ms, and new lookups about as
+fast as asking the upstream directly.
 
 ## Limitations (honest scope vs AdGuard Home)
 

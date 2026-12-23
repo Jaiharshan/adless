@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -125,6 +126,7 @@ func (f *Filter) Reload() {
 	f.mu.Unlock()
 	f.rules.Store(int64(len(block)))
 	f.loadedAt.Store(time.Now().Unix())
+	debug.FreeOSMemory() // the old rule set is large; hand it back right away
 }
 
 // Download fetches every enabled remote list to the cache dir, then reloads.

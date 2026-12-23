@@ -21,13 +21,13 @@ func buildQuery(id uint16, name string, qtype uint16) []byte {
 
 func TestNormDomain(t *testing.T) {
 	cases := map[string]string{
-		"Example.COM.":   "example.com",
-		"*.ads.net":      "ads.net",
-		" tracker.io ":   "tracker.io",
-		"localhost":      "",
-		"nodot":          "",
-		"bad/char.com":   "",
-		"a.b-c_d.co":     "a.b-c_d.co",
+		"Example.COM.": "example.com",
+		"*.ads.net":    "ads.net",
+		" tracker.io ": "tracker.io",
+		"localhost":    "",
+		"nodot":        "",
+		"bad/char.com": "",
+		"a.b-c_d.co":   "a.b-c_d.co",
 	}
 	for in, want := range cases {
 		if got := normDomain(in); got != want {

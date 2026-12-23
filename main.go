@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -163,16 +164,16 @@ func banner(cfg *Config, filter *Filter, scheme string, secure bool, certFile st
   Adless %s  —  network ad & tracker blocker
   -------------------------------------------------
   DNS server : %s  (udp/tcp)
-  Dashboard  : %s://localhost%s
+  Dashboard  : %s://%s
 %s  Rules      : %d
   Upstreams  : %v
 
   Point a device's DNS to this machine's IP to filter it.
   Press Ctrl+C to stop.
 
-`, version, cfg.DNSListen, scheme, cfg.HTTPListen, tlsBanner(secure, certFile), filter.RuleCount(), cfg.Upstreams)
+`, version, cfg.DNSListen, scheme, hostURL(cfg.HTTPListen, "localhost"), tlsBanner(secure, certFile), filter.RuleCount(), cfg.Upstreams)
 	if setupNeeded {
-		fmt.Printf("  First run: open %s://<this-machine>%s and create your admin login.\n\n", scheme, cfg.HTTPListen)
+		fmt.Printf("  First run: open %s://%s and create your admin login.\n\n", scheme, hostURL(cfg.HTTPListen, "<this-machine>"))
 	}
 }
 
@@ -189,4 +190,12 @@ func envOr(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// hostURL fills in a host for listen addresses such as ":3000" that have none.
+func hostURL(listen, host string) string {
+	if strings.HasPrefix(listen, ":") {
+		return host + listen
+	}
+	return listen
 }

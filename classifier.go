@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -273,6 +274,7 @@ func (c *Classifier) Retrain() error {
 		c.fbMu.Lock()
 		c.training = false
 		c.fbMu.Unlock()
+		debug.FreeOSMemory() // training data is large; hand it back right away
 	}()
 
 	extra := c.loadFeedback()
