@@ -99,9 +99,9 @@ The model doesn't stay frozen — it learns from how *you* use it, in two ways:
 - **Scheduled retrain (thorough).** Turn on **Auto-retrain** (and pick an interval)
   or hit **Retrain now**, and the server rebuilds the whole model in-process from
   the HaGeZi and Tranco lists **plus every correction you've ever made**, then swaps it
-  in live. The first retrain downloads about 20 MB, and training takes a few seconds of
-  CPU. The files are kept in `<data>/ai/data/raw` and **reused by later retrains**;
-  delete that folder first if you want the newest lists.
+  in live. Each retrain downloads the newest lists (about 20 MB), and training takes a
+  few seconds of CPU. The files are kept in `<data>/ai/data/raw`; if a download fails
+  or looks wrong, the saved copy is used and the dashboard says so.
   Auto-retrain is **off by default** — online learning alone keeps the model fresh
   for most setups.
 
@@ -114,6 +114,7 @@ Everything is reproducible and every download is logged to [`ai/DOWNLOADS.md`](.
 
 ```bash
 go run ./cmd/trainer            # downloads data if missing, trains, evaluates, writes ai/models/
+go run ./cmd/trainer -refresh   # the same, but always with the newest data
 go build -ldflags "-s -w" -o adless .   # rebuild to embed the new model
 ```
 

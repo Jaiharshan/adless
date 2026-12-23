@@ -73,16 +73,17 @@ type LedgerRow struct{ Name, URL, Size, Path, SHA string }
 
 // TrainOptions configures a training run.
 type TrainOptions struct {
-	RawDir  string         // where datasets are cached/downloaded
-	PosCap  int            // max positive examples (0 → 250000)
-	NegCap  int            // max negative examples (0 → 250000)
-	Epochs  int            // training passes (0 → 6)
-	L2      float64        // L2 regularisation (0 → 1e-6)
-	Seed    int64          // shuffle/split seed (0 → 1)
-	Extra   []Example      // user feedback folded into the dataset
-	Client  *http.Client   // HTTP client (nil → 5-minute timeout)
-	Log     func(string)   // optional progress callback
-	BenignN int            // size of the never-block suppression list (0 → 120000)
+	RawDir  string       // where datasets are cached/downloaded
+	Refresh bool         // download again even when a cached copy exists
+	PosCap  int          // max positive examples (0 → 250000)
+	NegCap  int          // max negative examples (0 → 250000)
+	Epochs  int          // training passes (0 → 6)
+	L2      float64      // L2 regularisation (0 → 1e-6)
+	Seed    int64        // shuffle/split seed (0 → 1)
+	Extra   []Example    // user feedback folded into the dataset
+	Client  *http.Client // HTTP client (nil → 5-minute timeout)
+	Log     func(string) // optional progress callback
+	BenignN int          // size of the never-block suppression list (0 → 120000)
 }
 
 // TrainResult is everything a run produces; the caller decides where to save it.
@@ -92,6 +93,7 @@ type TrainResult struct {
 	Benign  []string
 	Ledger  []LedgerRow
 	Elapsed time.Duration
+	Stale   []string // sources that could not be refreshed, so the cached copy was used
 }
 
 func (o TrainOptions) logf(format string, a ...any) {
@@ -131,15 +133,14 @@ func Train(opt TrainOptions) (*TrainResult, error) {
 	}
 
 	var ledger []LedgerRow
+	var stale []string
 	get := func(s Source) (string, error) {
-		dest := filepath.Join(opt.RawDir, s.File)
-		if fi, err := os.Stat(dest); err == nil && fi.Size() > 0 {
-			opt.logf("have %s (%s)", s.Name, human(fi.Size()))
-		} else {
-			opt.logf("downloading %s …", s.Name)
-			if err := download(opt.Client, s.URL, dest); err != nil {
-				return "", fmt.Errorf("download %s: %w", s.Name, err)
-			}
+		dest, old, err := opt.dataset(s)
+		if err != nil {
+			return "", err
+		}
+		if old {
+			stale = append(stale, s.Name)
 		}
 		sum, size := sha256File(dest)
 		ledger = append(ledger, LedgerRow{s.Name, s.URL, human(size), filepath.ToSlash(dest), sum})
@@ -327,7 +328,7 @@ func Train(opt TrainOptions) (*TrainResult, error) {
 		BenignListSize: len(benignTop),
 		Points:         points,
 	}
-	return &TrainResult{Model: m, Meta: meta, Benign: benignTop, Ledger: ledger, Elapsed: elapsed}, nil
+	return &TrainResult{Model: m, Meta: meta, Benign: benignTop, Ledger: ledger, Elapsed: elapsed, Stale: stale}, nil
 }
 
 // WriteLedger writes DOWNLOADS.md into dir from a run's ledger rows.
@@ -506,6 +507,61 @@ func safeDiv(a, b int) float64 {
 
 // ---- helpers ----
 
+// minDomains is the least a real dataset holds. Anything smaller is an error page
+// or a cut-off file, and must not replace a good copy.
+const minDomains = 1000
+
+// dataset returns the path of a source's file, downloading it when it is missing or
+// a refresh is asked for. If a refresh fails, the cached copy is used and stale is true.
+func (o TrainOptions) dataset(s Source) (path string, stale bool, err error) {
+	path = filepath.Join(o.RawDir, s.File)
+	fi, statErr := os.Stat(path)
+	cached := statErr == nil && fi.Size() > 0
+	if cached && !o.Refresh {
+		o.logf("have %s (%s)", s.Name, human(fi.Size()))
+		return path, false, nil
+	}
+	o.logf("downloading %s …", s.Name)
+	fresh := path + ".new"
+	defer os.Remove(fresh)
+	if err = download(o.Client, s.URL, fresh); err == nil {
+		err = checkDataset(fresh, s.File)
+	}
+	if err == nil {
+		err = os.Rename(fresh, path)
+	}
+	if err != nil {
+		if cached {
+			o.logf("could not refresh %s (%v), using the saved copy", s.Name, err)
+			return path, true, nil
+		}
+		return "", false, fmt.Errorf("download %s: %w", s.Name, err)
+	}
+	return path, false, nil
+}
+
+// checkDataset reports an error unless the file parses into enough domains.
+func checkDataset(path, name string) error {
+	n := 0
+	if strings.HasSuffix(name, ".zip") {
+		list, err := readTranco(path, minDomains)
+		if err != nil {
+			return err
+		}
+		n = len(list)
+	} else {
+		set := map[string]struct{}{}
+		if err := readAdblock(path, set); err != nil {
+			return err
+		}
+		n = len(set)
+	}
+	if n < minDomains {
+		return fmt.Errorf("only %d domains in the file", n)
+	}
+	return nil
+}
+
 func download(client *http.Client, url, dest string) error {
 	resp, err := client.Get(url)
 	if err != nil {
@@ -547,7 +603,9 @@ func keys(m map[string]struct{}) []string {
 	return out
 }
 
-func shuffle(rng *rand.Rand, a []string) { rng.Shuffle(len(a), func(i, j int) { a[i], a[j] = a[j], a[i] }) }
+func shuffle(rng *rand.Rand, a []string) {
+	rng.Shuffle(len(a), func(i, j int) { a[i], a[j] = a[j], a[i] })
+}
 
 func human(n int64) string {
 	switch {

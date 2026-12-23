@@ -20,6 +20,7 @@ func main() {
 	rawDir := flag.String("raw", "ai/data/raw", "where downloaded datasets are stored")
 	outDir := flag.String("out", "ai/models", "where the model is written")
 	ledgerDir := flag.String("ledger", "ai", "where DOWNLOADS.md is written")
+	refresh := flag.Bool("refresh", false, "download the datasets again even if they are already saved")
 	posCap := flag.Int("pos", 250000, "max positive (bad) examples")
 	negCap := flag.Int("neg", 250000, "max negative (benign) examples")
 	epochs := flag.Int("epochs", 6, "training passes")
@@ -32,13 +33,14 @@ func main() {
 	}
 
 	res, err := ai.Train(ai.TrainOptions{
-		RawDir: *rawDir,
-		PosCap: *posCap,
-		NegCap: *negCap,
-		Epochs: *epochs,
-		L2:     *l2,
-		Seed:   *seed,
-		Log:    func(s string) { log.Println(s) },
+		RawDir:  *rawDir,
+		Refresh: *refresh,
+		PosCap:  *posCap,
+		NegCap:  *negCap,
+		Epochs:  *epochs,
+		L2:      *l2,
+		Seed:    *seed,
+		Log:     func(s string) { log.Println(s) },
 	})
 	if err != nil {
 		log.Fatalf("train: %v", err)

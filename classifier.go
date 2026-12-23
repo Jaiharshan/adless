@@ -280,9 +280,10 @@ func (c *Classifier) Retrain() error {
 	extra := c.loadFeedback()
 	log.Printf("ai: retrain starting (%d feedback examples) …", len(extra))
 	res, err := ai.Train(ai.TrainOptions{
-		RawDir: filepath.Join(c.dir, "data", "raw"),
-		Extra:  extra,
-		Log:    func(s string) { log.Printf("ai/train: %s", s) },
+		RawDir:  filepath.Join(c.dir, "data", "raw"),
+		Refresh: true, // learn from today's lists, not the first ones ever fetched
+		Extra:   extra,
+		Log:     func(s string) { log.Printf("ai/train: %s", s) },
 	})
 	if err != nil {
 		c.setLast("retrain failed: " + err.Error())
@@ -308,7 +309,11 @@ func (c *Classifier) Retrain() error {
 	c.meta = mb
 	c.mu.Unlock()
 
-	c.setLast("retrained " + res.Meta.TrainedAt + " (AUC " + trimNum(res.Meta.AUC) + ")")
+	last := "retrained " + res.Meta.TrainedAt + " (AUC " + trimNum(res.Meta.AUC) + ")"
+	if len(res.Stale) > 0 {
+		last += ", used saved copy of " + strings.Join(res.Stale, ", ")
+	}
+	c.setLast(last)
 	log.Printf("ai: retrain done — AUC %.4f, %d feedback folded in, %s",
 		res.Meta.AUC, len(extra), res.Elapsed.Round(time.Millisecond))
 	return nil
