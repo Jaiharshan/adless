@@ -1,0 +1,69 @@
+{
+  "feature_version": 1,
+  "trained_at": "2026-12-23T17:24:43+05:30",
+  "train_n": 425000,
+  "test_n": 75000,
+  "positives": 250000,
+  "negatives": 250000,
+  "auc": 0.8813,
+  "recommended_threshold": 0.99,
+  "benign_list_size": 120000,
+  "points": [
+    {
+      "threshold": 0.5,
+      "accuracy": 0.8046,
+      "precision": 0.8201,
+      "recall": 0.7774,
+      "f1": 0.7982,
+      "false_positive_rate": 0.1686
+    },
+    {
+      "threshold": 0.9,
+      "accuracy": 0.7832,
+      "precision": 0.9331,
+      "recall": 0.6074,
+      "f1": 0.7358,
+      "false_positive_rate": 0.0431
+    },
+    {
+      "threshold": 0.95,
+      "accuracy": 0.7613,
+      "precision": 0.9516,
+      "recall": 0.5477,
+      "f1": 0.6953,
+      "false_positive_rate": 0.0275
+    },
+    {
+      "threshold": 0.97,
+      "accuracy": 0.7443,
+      "precision": 0.9625,
+      "recall": 0.5052,
+      "f1": 0.6626,
+      "false_positive_rate": 0.0195
+    },
+    {
+      "threshold": 0.98,
+      "accuracy": 0.7302,
+      "precision": 0.9693,
+      "recall": 0.4723,
+      "f1": 0.6351,
+      "false_positive_rate": 0.0148
+    },
+    {
+      "threshold": 0.99,
+      "accuracy": 0.7046,
+      "precision": 0.9787,
+      "recall": 0.4148,
+      "f1": 0.5827,
+      "false_positive_rate": 0.0089
+    },
+    {
+      "threshold": 0.995,
+      "accuracy": 0.6792,
+      "precision": 0.9845,
+      "recall": 0.3603,
+      "f1": 0.5276,
+      "false_positive_rate": 0.0056
+    }
+  ]
+}

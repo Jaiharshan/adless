@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Adless">
+  <defs>
+    <linearGradient id="adless-g" x1="8" y1="4" x2="40" y2="44" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#19e3c2"/><stop offset="1" stop-color="#2bb3ff"/>
+    </linearGradient>
+  </defs>
+  <path d="M24 4 L40 10 V24 C40 34 33 41 24 44 C15 41 8 34 8 24 V10 Z" fill="url(#adless-g)"/>
+  <circle cx="24" cy="23.5" r="8.4" fill="none" stroke="#0b1016" stroke-width="3.1"/>
+  <line x1="18.1" y1="29.4" x2="29.9" y2="17.6" stroke="#0b1016" stroke-width="3.1" stroke-linecap="round"/>
+</svg>

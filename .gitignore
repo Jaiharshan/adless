@@ -1,0 +1,11 @@
+# build output
+/dist/
+adless.exe
+adless
+
+# runtime data (config, caches, query logs)
+/data/
+/adless-data/
+
+# large, regenerable training downloads (re-fetched by cmd/trainer)
+/ai/data/raw/

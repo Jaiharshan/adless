@@ -1,0 +1,22 @@
+[Unit]
+Description=Adless DNS ad & tracker blocker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# A dedicated unprivileged user. Give the binary the port-53 capability with:
+#   sudo setcap 'cap_net_bind_service=+ep' /usr/local/bin/adless
+User=adless
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+ExecStart=/usr/local/bin/adless -data /var/lib/adless
+Restart=on-failure
+RestartSec=3
+# Hardening — this service only needs its own data dir.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/adless
+
+[Install]
+WantedBy=multi-user.target

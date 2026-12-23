@@ -1,0 +1,287 @@
+<p align="center"><img src="logo.svg" width="96" alt="Adless logo"></p>
+
+<h1 align="center">Adless</h1>
+
+<p align="center">
+  <b>Self-hosted DNS ad, tracker &amp; threat blocker — with an on-device AI that learns.</b><br>
+  One ~8&nbsp;MB static binary. No runtime, no GPU, no Python. Built for a headless, low-spec box.
+</p>
+
+<p align="center">
+  <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-19e3c2.svg">
+  <img alt="Go 1.23" src="https://img.shields.io/badge/Go-1.23-2bb3ff.svg">
+  <img alt="Platforms" src="https://img.shields.io/badge/Linux%20%C2%B7%20Windows-amd64%20%C2%B7%20arm64%20%C2%B7%20armv7-8aa0b4.svg">
+  <img alt="Dependencies: 0" src="https://img.shields.io/badge/dependencies-0-19e3c2.svg">
+</p>
+
+<p align="center"><img src="docs/og-image.png" alt="Adless — DNS ad, tracker and threat blocker with an on-device AI" width="820"></p>
+
+A small, self-hosted **DNS ad &amp; tracker blocker** with a web dashboard — an
+original, lightweight take on AdGuard Home, built for a **headless, low-spec
+machine**. It is **not** a copy of AdGuard Home's code: it's a clean, independent
+implementation of the same idea — a filtering DNS resolver plus a dashboard — with
+an on-device learning classifier on top.
+
+![dashboard](docs/dashboard.png)
+
+## What it does
+
+- **Filters DNS for your whole network.** Point a device (or your router) at this
+  machine's IP as its DNS server; ads, trackers and malware domains are answered
+  with `0.0.0.0` (or NXDOMAIN) instead of the real address.
+- **Blocklists with a switch for each.** Ships with the full **HaGeZi** catalog
+  (32 lists) grouped into Core protection, Security, Annoyances, Content control
+  and per-vendor Device trackers — plus AdGuard/AdAway/StevenBlack. Every list is
+  an independent toggle on the dashboard, with a one-line description and a hint
+  on when to turn it off, so if blocking one breaks a service you flip just that
+  switch. Enabling a list downloads it on the spot. Defaults on: HaGeZi Multi PRO,
+  Threat Intel (Medium) and Pop-Up Ads.
+- **AI threat detection (on-device).** A tiny logistic-regression model, baked
+  into the binary, scores domains that *no blocklist covers yet* and catches
+  brand-new ad/phishing/malware names by their shape. Runs in microseconds, needs
+  no GPU or Python, and is safe by default: **flag-only** mode until you switch it
+  to block, a confidence threshold you control, and a 120k-site whitelist plus
+  your allowlist that it will never block. See [The AI layer](#the-ai-layer).
+- **Self-learning.** The model learns from your allow/block/teach decisions
+  instantly, and can retrain itself in-process from fresh lists plus all your
+  feedback — on a schedule or on demand. See [Self-learning](#self-learning).
+- **Custom rules.** Block or allow individual domains from the dashboard; an
+  allow rule always wins.
+- **Answer cache** with real TTLs, so repeat lookups are instant and upstream
+  traffic drops.
+- **Live dashboard** — totals, % blocked, most-blocked domains, top clients, a
+  live query log, list toggles, and a protection on/off switch.
+- **Tiny & dependency-free.** Pure Go standard library; the DNS engine is
+  implemented from the wire format up. No CGO, no modules to fetch.
+
+## Why it suits a low-spec headless box
+
+| | AdGuard Home | Adless |
+|---|---|---|
+| Binary | ~30 MB | ~5.6 MB |
+| Dependencies | none (Go) | none (Go) |
+| Idle RAM | ~40–80 MB | ~10–20 MB |
+| Config | YAML | one small JSON file |
+| UI | full React app | one embedded HTML page |
+
+Adless is deliberately smaller in scope (see [Limitations](#limitations)).
+
+## Quick start (test it on this PC first)
+
+Port 53 needs admin/root, so test on a high port:
+
+```powershell
+.\dist\adless-windows-amd64.exe -dns :15353 -http :3000 -data .\data
+```
+
+Open <http://localhost:3000>, then query it:
+
+```powershell
+nslookup -port=15353 ad.doubleclick.net 127.0.0.1   # -> 0.0.0.0 (blocked)
+nslookup -port=15353 example.com 127.0.0.1           # -> real IP (allowed)
+```
+
+## Deploy on the headless Linux laptop
+
+1. Copy the right binary over (most laptops are `amd64`):
+
+   ```bash
+   scp dist/adless-linux-amd64 user@laptop:/usr/local/bin/adless
+   ssh user@laptop 'chmod +x /usr/local/bin/adless'
+   ```
+
+2. Let it bind the privileged DNS port 53 **without running as root**:
+
+   ```bash
+   sudo setcap 'cap_net_bind_service=+ep' /usr/local/bin/adless
+   ```
+
+   On many Linux distros `systemd-resolved` already holds port 53. Free it:
+   `sudo systemctl disable --now systemd-resolved` (then set `/etc/resolv.conf`
+   to a real upstream like `nameserver 1.1.1.1` for the host itself), **or** keep
+   Adless on `:5353` and point devices there if they allow a custom port.
+
+3. Install it as a service — see [`deploy/adless.service`](deploy/adless.service):
+
+   ```bash
+   sudo useradd -r -s /usr/sbin/nologin adless || true
+   sudo mkdir -p /var/lib/adless && sudo chown adless /var/lib/adless
+   sudo cp deploy/adless.service /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now adless
+   ```
+
+4. **Point your devices at it.** On your router's DHCP settings (best — covers the
+   whole network) or per device, set the DNS server to the laptop's LAN IP.
+   Dashboard: `http://<laptop-ip>:3000`.
+
+## Build from source
+
+Needs Go 1.23+. No network needed (zero dependencies).
+
+```bash
+go test ./...
+go build -ldflags "-s -w" -o adless .
+
+# cross-compile from any OS:
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "-s -w" -o adless-linux-amd64 .
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags "-s -w" -o adless-linux-arm64 .
+```
+
+## Configuration
+
+`adless.json` is created in the data dir on first run:
+
+| Key | Meaning |
+|---|---|
+| `dns_listen` | DNS bind address, e.g. `:53` or `:5353` |
+| `http_listen` | dashboard address, e.g. `:3000` |
+| `upstreams` | upstream resolvers tried in order (`host:port`) |
+| `block_mode` | `zero` (answer `0.0.0.0`/`::`) or `nxdomain` |
+| `enabled` | master protection switch |
+| `refresh_hours` | how often to re-download lists |
+| `cache_seconds` | TTL cap for the answer cache |
+| `lists` | blocklist sources (`name`, `url`, `enabled`) |
+| `user_block` / `user_allow` | your custom rules |
+
+Flags `-data`, `-dns`, `-http` override the file for a run.
+
+## HTTP API
+
+| Method & path | Purpose |
+|---|---|
+| `GET /api/state` | config + stats + filter summary |
+| `GET /api/querylog?n=100` | recent queries, newest first |
+| `POST /api/toggle` | flip protection on/off |
+| `POST /api/rules` | `{action:add\|remove, kind:block\|allow, domain}` |
+| `POST /api/lists` | `{action:toggle, name, enabled}` or `{action:refresh}` |
+
+## How it works (internals)
+
+- **`dns.go`** — parses the DNS header + question, decides block/forward, relays
+  upstream traffic byte-for-byte (so forwarding is correct without a full record
+  implementation), synthesizes blocked answers with a name-compression pointer,
+  and caches by real TTL (`minTTL` walks the answer section).
+- **`filter.go`** — parses hosts + Adblock lists into a suffix set; a lookup walks
+  a domain's parents so one rule covers all subdomains; allow overrides block.
+- **`stats.go`** — a bounded ring buffer of recent queries + running totals, so
+  memory stays flat on a small machine.
+- **`web.go` / `web/index.html`** — JSON API + one embedded dashboard page.
+
+## The AI layer
+
+The blocklists catch *known* bad domains. The AI catches the *unknown* ones —
+freshly-registered ad, tracker, phishing and malware domains that no list has
+added yet — by learning what such names look like.
+
+### How it works
+- **Model:** logistic regression over two kinds of features, all computed from the
+  domain string itself: **lexical** signals (length, digit ratio, entropy, label
+  structure, digit/letter mixing…) and **hashed character n-grams** (3–5 chars).
+  No network, no lookups — pure string math.
+- **Training data (free, from what you already run):** positives are the HaGeZi
+  blocklist domains; negatives are the Tranco top-sites list. The model generalizes
+  their patterns to score domains it has never seen.
+- **Footprint:** the model is a ~512 KB weight file compiled into the binary.
+  Scoring a domain is one hashed dot product — microseconds, a few KB of RAM.
+- **Honest metrics (held-out test set):** AUC ≈ 0.88. At the default 0.99
+  confidence: precision ≈ 0.98, recall ≈ 0.41, false-positive rate ≈ 0.9%. The
+  dashboard shows these live for whatever threshold you pick.
+
+### Why it's safe to run
+A DNS filter must almost never be wrong, so three guards apply before the AI can
+act, and it only ever looks at domains **not already on a list**:
+1. Your **allowlist** always wins.
+2. A **120k top-sites whitelist** is never AI-blocked.
+3. Default mode is **flag-only** — suspicious domains are logged and counted but
+   still resolve. Flip to **block** on the dashboard when you trust it, and tune
+   the confidence slider (higher = fewer mistakes, catches less).
+
+### Self-learning
+The model doesn't stay frozen — it learns from how *you* use it, in two ways:
+
+- **Online (instant).** Every time you **block** or **allow** a domain, or click
+  **safe?** / **bad?** on a row in the query log, the live model is nudged toward
+  your decision on the spot — the correction takes effect on the very next query,
+  with no restart. A "safe" correction can't be blocked again; a "bad" one is
+  caught even after you remove the rule, because the *model* learned it. Every
+  decision is appended to `<data>/ai/feedback.jsonl`.
+- **Scheduled retrain (thorough).** Turn on **Auto-retrain** (and pick an interval)
+  or hit **Retrain now**, and the server rebuilds the whole model in-process from
+  the latest HaGeZi lists **plus every correction you've ever made**, then swaps it
+  in live. On a low-spec box a retrain is a ~20 MB download and a few seconds of
+  CPU (seconds only, if the datasets are already cached in `<data>/ai/data/raw`).
+  Auto-retrain is **off by default** — online learning alone keeps the model fresh
+  for most setups.
+
+Online learning is gentle and best-effort; the scheduled retrain is what
+re-grounds the whole model from the full dataset, so your feedback compounds over
+time instead of drifting.
+
+### Retraining (from the command line)
+Everything is reproducible and every download is logged to [`ai/DOWNLOADS.md`](ai/DOWNLOADS.md):
+
+```bash
+go run ./cmd/trainer            # downloads data, trains, evaluates, writes ai/models/
+go build -ldflags "-s -w" -o adless .   # rebuild to embed the new model
+```
+
+Inspect the model by hand:
+
+```bash
+go run ./cmd/score paypal.com login-verify-paypal-secure.ru claim-free-prize.top
+```
+
+At runtime the server prefers an updated model in `<data>/ai/model.bin` (+
+`benign.txt`, `model.meta.json`) and falls back to the embedded one, so you can
+drop in a retrained model on the laptop without rebuilding.
+
+### Project layout
+```
+adless/
+  *.go              DNS server, filter, cache, stats, web, classifier
+  ai/               AI package: features, model, online learning, train pipeline
+    data/raw/       downloaded datasets (git-ignored; regenerable)
+    models/         model.bin, benign.txt, model.meta.json (embedded default)
+    DOWNLOADS.md    ledger of every fetched dataset (URL, size, SHA-256)
+  classifier.go     scoring, policy, online learning, feedback, retrain
+  cmd/trainer/      builds and evaluates the model (CLI front end for ai.Train)
+  cmd/score/        prints a domain's score
+  <data>/ai/        runtime: learned model, feedback.jsonl, retrained artifacts
+  web/index.html    dashboard
+  deploy/           systemd unit
+```
+
+## Limitations (honest scope vs AdGuard Home)
+
+- No DNS-over-HTTPS/TLS/QUIC **server** (upstreams are plain UDP). Fine on a LAN.
+- No per-client rules, schedules, DHCP server, or "safe search" rewriting.
+- No dashboard authentication — keep the dashboard port on your LAN only.
+- Blocklist parsing covers hosts + `||domain^`; cosmetic/regex rules are ignored
+  (a DNS filter can't apply them).
+
+## Branding
+
+The logo is [`logo.svg`](logo.svg); the social-preview card is
+[`docs/og-image.png`](docs/og-image.png) (1200×630), regenerable from
+[`docs/og-card.html`](docs/og-card.html).
+
+- **GitHub:** upload `docs/og-image.png` under **Settings → General → Social
+  preview**.
+- **A public site** (if you ever host the dashboard), add to `<head>`:
+  ```html
+  <meta property="og:title" content="Adless">
+  <meta property="og:description" content="Self-hosted DNS ad, tracker & threat blocker with an on-device AI that learns.">
+  <meta property="og:image" content="https://your-domain/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  ```
+
+## License
+
+Released under the [MIT License](LICENSE) — free to use, modify and distribute.
+
+## Legal
+
+Adless is original code and is not affiliated with AdGuard. "AdGuard" and
+"AdGuard Home" are trademarks of their owner; they're referenced only to describe
+what this project is similar to. The bundled blocklist URLs belong to their
+respective maintainers under their own licenses.
