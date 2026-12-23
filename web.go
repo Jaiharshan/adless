@@ -202,7 +202,6 @@ func (w *Web) state(rw http.ResponseWriter, r *http.Request) {
 			"rules":     w.filter.RuleCount(),
 			"loaded_at": w.filter.LoadedAt(),
 			"lists":     lists,
-			"levels":    protectionLevels(),
 		},
 	})
 }
@@ -302,16 +301,6 @@ func (w *Web) lists(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch req.Action {
-	case "level":
-		if !w.cfg.SetLevel(req.Name) {
-			http.Error(rw, "unknown level", http.StatusBadRequest)
-			return
-		}
-		go func() { // fetch whatever the new level turned on, then reload
-			w.filter.Download(&http.Client{Timeout: 60 * time.Second})
-			w.srv.ClearCache()
-		}()
-		writeJSON(rw, map[string]any{"ok": true, "level": req.Name})
 	case "toggle":
 		w.cfg.mu.Lock()
 		for i := range w.cfg.Lists {

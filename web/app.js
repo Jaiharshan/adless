@@ -132,7 +132,7 @@ async function loadState() {
     bars($('topclients'), st.top_clients || [], false);
     chips('ublock', cfg.user_block || [], 'block');
     chips('uallow', cfg.user_allow || [], 'allow');
-    renderLevels(s.filter.levels || [], cfg.level);
+    renderLists(s.filter.lists || []);
     const loaded = s.filter.loaded_at ? new Date(s.filter.loaded_at * 1000).toLocaleString() : 'not yet';
     $('server').innerHTML = pill('DNS ' + cfg.dns_listen) + pill('Mode: ' + cfg.block_mode) +
       pill('Refresh every ' + cfg.refresh_hours + 'h') + pill('Lists loaded: ' + loaded) +
@@ -156,18 +156,20 @@ function chips(id, arr, kind) {
     : '<span class="muted sub">none</span>';
 }
 
-function renderLevels(levels, current) {
-  $('levels').innerHTML = levels.map(l => {
-    const on = l.id === current;
-    const rec = l.id === 'pro' ? '<span class="rec">recommended</span>' : '';
-    return `<button class="level ${on ? 'on' : ''}" data-action="set-level" data-level="${esc(l.id)}">` +
-      `<span class="dot"></span><span class="body"><span class="lname">${esc(l.name)}${rec}</span>` +
-      `<span class="ldesc">${esc(l.desc)}</span></span></button>`;
-  }).join('');
-}
-async function setLevel(id) {
-  try { await api('/api/lists', { method: 'POST', body: JSON.stringify({ action: 'level', name: id }) }); } catch (e) { }
-  loadState();
+function renderLists(lists) {
+  const order = [], byG = {};
+  lists.forEach(l => { const g = l.group || 'Other'; if (!byG[g]) { byG[g] = []; order.push(g); } byG[g].push(l); });
+  let html = `<div class="lists-sum">${lists.filter(l => l.enabled).length} of ${lists.length} lists enabled</div>`;
+  for (const g of order) {
+    const arr = byG[g], gon = arr.filter(l => l.enabled).length;
+    html += `<div class="grouphdr"><span>${esc(g)}</span><span class="cnt">${gon}/${arr.length} on</span></div>`;
+    html += arr.map(l =>
+      `<div class="listrow"><div class="meta"><b>${esc(l.name)}</b>` +
+      `<div class="d" title="${esc(l.url)}">${esc(l.desc || '')}</div></div>` +
+      `<label class="mini"><input type="checkbox" ${l.enabled ? 'checked' : ''} data-action="list-toggle" data-name="${esc(l.name)}">` +
+      `<span class="t"></span><span class="k"></span></label></div>`).join('');
+  }
+  $('lists').innerHTML = html;
 }
 
 async function loadLog() {
@@ -273,7 +275,6 @@ document.addEventListener('click', e => {
     case 'rule-add': addRule(el.getAttribute('data-kind')); break;
     case 'rule-remove': rule('remove', el.getAttribute('data-kind'), el.getAttribute('data-domain')); break;
     case 'lists-refresh': refreshLists(el); break;
-    case 'set-level': setLevel(el.getAttribute('data-level')); break;
     case 'teach': teachAI(el.getAttribute('data-domain'), el.getAttribute('data-bad') === '1'); break;
   }
 });

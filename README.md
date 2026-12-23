@@ -29,12 +29,13 @@ an on-device learning classifier on top.
 - **Filters DNS for your whole network.** Point a device (or your router) at this
   machine's IP as its DNS server; ads, trackers and malware domains are answered
   with `0.0.0.0` (or NXDOMAIN) instead of the real address.
-- **One simple protection level.** Instead of a wall of list names, you pick a
-  level — **Basic**, **Pro** (recommended) or **Pro++** — each with a one-line
-  description of what it blocks. Switching a level enables the right blocklists and
-  downloads them on the spot. Under the hood it's the curated **HaGeZi** catalog
-  (ads/trackers, malware/phishing, pop-ups, fake-shops and device/OS telemetry);
-  power users can still fine-tune individual lists in the config file.
+- **Blocklists with a switch for each.** Ships with the full **HaGeZi** catalog
+  (32 lists) grouped into Core protection, Security, Annoyances, Content control
+  and per-vendor Device trackers — plus AdGuard/AdAway/StevenBlack. Every list is
+  an independent toggle on the dashboard, with a one-line description and a hint
+  on when to turn it off, so if blocking one breaks a service you flip just that
+  switch. Enabling a list downloads it on the spot. Defaults on: HaGeZi Multi PRO,
+  Threat Intel (Medium) and Pop-Up Ads.
 - **AI threat detection (on-device).** A tiny logistic-regression model, baked
   into the binary, scores domains that *no blocklist covers yet* and catches
   brand-new ad/phishing/malware names by their shape. Runs in microseconds, needs
@@ -144,8 +145,7 @@ GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags "-s -w" -o adless-linux-
 | `enabled` | master protection switch |
 | `refresh_hours` | how often to re-download lists |
 | `cache_seconds` | TTL cap for the answer cache |
-| `level` | protection preset: `basic`, `pro` or `max` (Pro++) |
-| `lists` | blocklist sources (`name`, `url`, `enabled`) — set by the level |
+| `lists` | blocklist sources (`name`, `url`, `enabled`) |
 | `user_block` / `user_allow` | your custom rules |
 | `auth_user` | dashboard admin username (set on first run) |
 | `auth_cred` | PBKDF2-HMAC-SHA256 password **hash** — never the password |
