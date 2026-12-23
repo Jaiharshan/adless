@@ -51,20 +51,7 @@ With protection paused, a lookup goes straight to the cache step.
 Adless does not sit and wait. If the first server is silent for 300 ms, it asks the next
 one too, and the first good answer wins.
 
-```mermaid
-sequenceDiagram
-    participant D as Your device
-    participant A as Adless
-    participant U1 as Upstream 1
-    participant U2 as Upstream 2
-    D->>A: Where is example.com?
-    A->>U1: Ask
-    Note over A,U1: Silent for 300 ms
-    A->>U2: Ask as well
-    U2-->>A: Answer
-    A-->>D: Answer, also saved in the cache
-    Note over A,U1: Upstream 1 moves to the back of the queue
-```
+<p align="center"><img src="docs/upstream.png" alt="Adless asks upstream 1. After 300 ms of silence it also asks upstream 2, which answers. Upstream 1 moves to the back of the queue." width="860"></p>
 
 ## Screenshots
 
@@ -170,15 +157,7 @@ if you want them gone (sponsored search and shopping links may stop working).
 
 ## Install on a Linux box
 
-```mermaid
-flowchart LR
-    A[Build the program] --> B[Copy 3 files<br>to the box]
-    B --> C[Run install.sh]
-    C --> D[Create your login]
-    D --> E[Fix the box's IP<br>in the router]
-    E --> F[Try it on<br>one device]
-    F --> G[Set it as DNS<br>in the router]
-```
+<p align="center"><img src="docs/install.png" alt="Build, copy 3 files, run install.sh, create your login, reserve its IP in the router, try one device, then set it as DNS in the router" width="860"></p>
 
 For Ubuntu/Debian. Build for Linux, copy three files over and run the installer:
 
