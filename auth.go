@@ -19,11 +19,12 @@ import (
 )
 
 const (
-	pbkdfIter     = 210000
+	pbkdfIter     = 600000 // for new passwords; a stored hash keeps its own count
 	sessionCookie = "adless_session"
 	sessionTTL    = 7 * 24 * time.Hour
 	minPassLen    = 8
 	maxLoginFails = 5
+	failMemory    = 24 * time.Hour // how long failed logins count against an address
 )
 
 var b64 = base64.RawStdEncoding
@@ -84,13 +85,20 @@ func (c *Config) authConfigured() bool {
 	return c.AuthCred != ""
 }
 
-func (c *Config) setAuth(user, pw string) {
+// setFirstAuth creates the admin account. It reports false if one already
+// exists, checked under the lock so two setups at once cannot both succeed.
+func (c *Config) setFirstAuth(user, pw string) bool {
 	cred := hashPassword(pw)
 	c.mu.Lock()
+	if c.AuthCred != "" {
+		c.mu.Unlock()
+		return false
+	}
 	c.AuthUser = strings.TrimSpace(user)
 	c.AuthCred = cred
 	c.mu.Unlock()
 	_ = c.Save()
+	return true
 }
 
 // checkLogin verifies a username+password. It always runs the KDF (even for a
@@ -113,6 +121,7 @@ func (c *Config) checkLogin(user, pw string) bool {
 // ---- sessions + rate limiting ----
 
 type Auth struct {
+	loginMu  sync.Mutex // one password check at a time, so parallel guesses cannot outrun the lockout
 	mu       sync.Mutex
 	sessions map[string]time.Time // token -> expiry
 	fails    map[string]*failInfo // client ip -> recent failures
@@ -121,6 +130,7 @@ type Auth struct {
 type failInfo struct {
 	n     int
 	until time.Time
+	last  time.Time
 }
 
 func NewAuth() *Auth {
@@ -140,7 +150,7 @@ func (a *Auth) gc() {
 			}
 		}
 		for ip, f := range a.fails {
-			if now.After(f.until) && f.n == 0 {
+			if now.After(f.until) && now.Sub(f.last) > failMemory {
 				delete(a.fails, ip)
 			}
 		}
@@ -220,6 +230,7 @@ func (a *Auth) recordFail(ip string) {
 		a.fails[ip] = f
 	}
 	f.n++
+	f.last = time.Now()
 	if f.n >= maxLoginFails { // grow the lockout window with each extra failure
 		mins := time.Duration(f.n-maxLoginFails+1) * time.Minute
 		if mins > 15*time.Minute {

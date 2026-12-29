@@ -135,7 +135,7 @@ Adless is meant to run on your LAN, but it does not trust the network blindly:
 - **First-run setup.** The first time you open the dashboard it asks you to create
   a single admin account (username + password, 8+ chars). Until then no data is
   served — every API returns `401`.
-- **Password storage.** Only a **PBKDF2-HMAC-SHA256** hash (210k iterations, random
+- **Password storage.** Only a **PBKDF2-HMAC-SHA256** hash (600k iterations, random
   16-byte salt) is stored, compared in constant time. The plaintext is never
   written anywhere. All standard library — still zero dependencies.
 - **Sessions.** Login issues a random 256-bit token in an **HttpOnly**,

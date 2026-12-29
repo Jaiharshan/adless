@@ -104,7 +104,8 @@ type Config struct {
 	UserAllow    []string     `json:"user_allow"`     // domains to never block
 	DataDir      string       `json:"-"`              // where cache/logs live
 
-	path string
+	path   string
+	saveMu sync.Mutex // one writer at a time; all saves share the same temp file
 }
 
 // DefaultConfig returns sensible settings for a headless home server.
@@ -193,6 +194,8 @@ func LoadConfig(dataDir string) (*Config, error) {
 
 // Save writes the config back to disk atomically.
 func (c *Config) Save() error {
+	c.saveMu.Lock()
+	defer c.saveMu.Unlock()
 	c.mu.RLock()
 	data, err := json.MarshalIndent(c, "", "  ")
 	c.mu.RUnlock()

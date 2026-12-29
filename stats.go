@@ -63,9 +63,7 @@ func (s *Stats) Add(e LogEntry) {
 	s.total++
 	if e.Blocked {
 		s.blocked++
-		if len(s.topBlocked) < 10000 {
-			s.topBlocked[e.Domain]++
-		}
+		countUpTo(s.topBlocked, e.Domain)
 		if e.AI {
 			s.aiBlocked++
 		}
@@ -76,8 +74,17 @@ func (s *Stats) Add(e LogEntry) {
 	if e.Cached {
 		s.cached++
 	}
-	if e.Client != "" && len(s.clients) < 10000 {
-		s.clients[e.Client]++
+	if e.Client != "" {
+		countUpTo(s.clients, e.Client)
+	}
+}
+
+const maxCounted = 10000
+
+// countUpTo stops adding new names at maxCounted but keeps counting known ones.
+func countUpTo(m map[string]int64, name string) {
+	if _, known := m[name]; known || len(m) < maxCounted {
+		m[name]++
 	}
 }
 

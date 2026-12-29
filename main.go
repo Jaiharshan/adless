@@ -81,7 +81,12 @@ func main() {
 	defer tcp.Close()
 
 	web := NewWeb(cfg, filter, stats, srv, auth, secure)
-	httpSrv := &http.Server{Addr: cfg.HTTPListen, Handler: web}
+	httpSrv := &http.Server{
+		Addr: cfg.HTTPListen, Handler: web,
+		// Without limits, a few stalled connections could tie up a small machine.
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
+		WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10,
+	}
 	go func() {
 		var err error
 		if secure {

@@ -19,12 +19,14 @@ type Server struct {
 	cache  answerCache
 	health upstreamHealth
 	sem    chan struct{} // caps concurrent query goroutines
+	tcpSem chan struct{} // separate cap, so idle TCP connections cannot use up the UDP slots
 }
 
 func NewServer(cfg *Config, f *Filter, s *Stats) *Server {
 	return &Server{
 		cfg: cfg, filter: f, stats: s,
-		sem: make(chan struct{}, 2048), // bound concurrent goroutines under a flood
+		sem:    make(chan struct{}, 2048), // bound concurrent goroutines under a flood
+		tcpSem: make(chan struct{}, 256),
 	}
 }
 
@@ -320,7 +322,15 @@ func (s *Server) ListenTCP(addr string) (net.Listener, error) {
 				conn.Close()
 				continue
 			}
-			go s.serveTCP(conn)
+			select {
+			case s.tcpSem <- struct{}{}:
+				go func() {
+					defer func() { <-s.tcpSem }()
+					s.serveTCP(conn)
+				}()
+			default: // at the cap
+				conn.Close()
+			}
 		}
 	}()
 	return ln, nil
