@@ -102,6 +102,10 @@ day, and their names often look alike: long, random, or stuffed with words like 
   bad names in testing, and wrongly marked about 1 of every 100 good ones. Treat it as an
   extra helper on top of the blocklists.
 
+You choose how strict it is. This chart shows what each setting catches, and what it gets wrong:
+
+![AI strictness: bad names caught and good names wrongly marked at each setting](docs/images/ai-strictness.png)
+
 <details>
 <summary><b>Show how it learns from you</b></summary>
 <p align="center"><img src="docs/learning.png" alt="Flow chart: corrections adjust the live model instantly, and a full retrain combines them with HaGeZi and Tranco data" width="820"></p>
