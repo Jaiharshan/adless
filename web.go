@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -71,8 +72,33 @@ func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 			http.Error(rw, "cross-origin request refused", http.StatusForbidden)
 			return
 		}
+		r.Body = http.MaxBytesReader(rw, r.Body, maxBody)
 	}
 	w.mux.ServeHTTP(rw, r)
+}
+
+const maxBody = 64 << 10 // every API request is a small JSON object
+
+// homeHost reports whether a Host header is an address or a home-network name.
+// First-run setup needs no password, so without this a website could point its own
+// domain at this machine (DNS rebinding) and create the admin account.
+func homeHost(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+	if _, err := netip.ParseAddr(host); err == nil {
+		return true
+	}
+	if host != "" && !strings.Contains(host, ".") {
+		return true
+	}
+	for _, suffix := range []string{".local", ".lan", ".home", ".internal", ".home.arpa"} {
+		if strings.HasSuffix(host, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 func sameOrigin(origin, host string) bool {
@@ -140,6 +166,10 @@ func (w *Web) authSetup(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "POST only", http.StatusMethodNotAllowed)
 		return
 	}
+	if !homeHost(r.Host) {
+		http.Error(rw, "open the dashboard by its IP address to create the account", http.StatusForbidden)
+		return
+	}
 	if w.cfg.authConfigured() {
 		http.Error(rw, "an admin account already exists", http.StatusConflict)
 		return
@@ -149,7 +179,10 @@ func (w *Web) authSetup(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "username required; password must be at least 8 characters", http.StatusBadRequest)
 		return
 	}
-	w.cfg.setAuth(user, pass)
+	if !w.cfg.setFirstAuth(user, pass) {
+		http.Error(rw, "an admin account already exists", http.StatusConflict)
+		return
+	}
 	w.auth.issue(rw, w.secure)
 	writeJSON(rw, map[string]any{"ok": true})
 }
@@ -159,15 +192,17 @@ func (w *Web) authLogin(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "POST only", http.StatusMethodNotAllowed)
 		return
 	}
+	user, pass, ok := decodeCreds(r) // read first: a slow sender must not hold the login lock
+	if !ok {
+		http.Error(rw, "bad json", http.StatusBadRequest)
+		return
+	}
 	ip := clientIP(r)
+	w.auth.loginMu.Lock()
+	defer w.auth.loginMu.Unlock()
 	if locked, d := w.auth.locked(ip); locked {
 		rw.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
 		http.Error(rw, "too many attempts — try again in "+d.Round(time.Second).String(), http.StatusTooManyRequests)
-		return
-	}
-	user, pass, ok := decodeCreds(r)
-	if !ok {
-		http.Error(rw, "bad json", http.StatusBadRequest)
 		return
 	}
 	if !w.cfg.checkLogin(user, pass) {
